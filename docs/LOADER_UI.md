@@ -147,30 +147,28 @@ Portrait 2:3, like the box art in GOG Galaxy, in both library layouts. The user 
 cards taken from the main menu art, then asked for portrait covers like GOG. They also asked for
 a custom cover option in the desktop app.
 
-The catch: Ren'Py games ship no cover, only 16:9 menu art. An automatic cover is the middle third
-of that art, so it often shows part of a background, not the game's title. The custom cover is
-where a real poster comes in, for example a 600×900 image from SteamGridDB or a Steam capsule.
+难点在于：Ren'Py 游戏不附带封面，只有 16:9 的菜单美术图。自动封面把这张图等比缩放完整放入 2:3 的画面中央，剩余部分以同图的放大模糊版填充（2026-11 重做；此前是图的中间三分之一，常常只显示背景的一部分，而不是游戏的标题）。自定义封面则可以派上用场，例如使用 SteamGridDB 上的 600×900 图片，或 Steam 胶囊图。
 
-- **Manifest:** `"cover": "cover.jpg"`, a path relative to the game's folder; `"cover_custom": true` when the user chose it (the importer's `--replace` keeps it).
-- **File:**
-  - baseline JPEG, 300×450 (the detail page size), written by the importer;
-  - or a 24-bit BMP of the same size, written by *Change picture* on the Switch (`cover.bmp`);
-  - the loader also accepts other sizes up to 600×900 and cuts other aspect ratios to their middle;
-  - a progressive JPEG, a larger picture or an unreadable file gets the placeholder and one line in `loader.log`.
-- **Placeholder:** a cover coloured from the folder name, with the title's first letter. Used for games without a cover, such as games copied by hand.
-- **Cost on the Switch:**
-  - LVGL's JPEG decoder (TJpgDec) keeps nothing between draws, so each cover is decoded once, scaled to a 220×330 thumbnail (290 KB; about 19 MB for 64 games);
-  - all layouts use the same thumbnails. The row shows the focused cover 12 % larger by scaling that thumbnail;
-  - covers are decoded one per frame after the library first appears, so start-up does not wait for them;
-  - the detail page decodes its 300×450 cover when it opens;
-  - LVGL's decoder logs one warning per decode when it reads past the last row of blocks. The picture is complete.
+- **Manifest：** `"cover": "cover.jpg"`，路径相对于游戏文件夹；当用户选择了它时，`"cover_custom": true`（导入工具的 `--replace` 会保留它）。
+- **文件：**
+  - 基线 JPEG，300×450（详情页尺寸），由导入工具写入；
+  - 或同尺寸的 24 位 BMP，由 Switch 上的*更换图片*写入（`cover.bmp`）；
+  - 加载器也接受最大 600×900 的其他尺寸，并将其他宽高比裁切为中间部分（导入器生成的 `cover.jpg` 已是 2:3，无需再裁）；
+  - 渐进式 JPEG、更大的图片或无法读取的文件会显示占位图，并在 `loader.log` 中记录一行。
+- **占位图：** 根据文件夹名称着色的封面，并带有标题的首字母。用于没有封面的游戏，例如手动复制的游戏。
+- **Switch 上的开销：**
+  - LVGL 的 JPEG 解码器（TJpgDec）在两次绘制之间不保存任何内容，因此每个封面只解码一次，并缩放为 220×330 的缩略图（290 KB；64 个游戏约 19 MB）；
+  - 所有布局都使用相同的缩略图。横排通过缩放该缩略图，将焦点封面放大 12%；
+  - 游戏库首次出现后，每帧解码一个封面，因此启动时不必等待封面；
+  - 详情页在打开时解码其 300×450 的封面；
+  - LVGL 的解码器在读取超过最后一行块时，每次解码记录一条警告。图片是完整的。
 
 ### Importer side (built 2026-10-22; docs/IMPORTER.md "Cover")
 
-- **Automatic cover:**
-  - read `gui.main_menu_background` from `gui.rpy` when it is a plain string literal; otherwise use `gui/main_menu.png`. Its middle becomes the cover;
-  - the image can be a loose file or inside an `.rpa` archive (`rpa_index()` already reads the index);
-  - nothing found, or not readable: no cover, plus one line in the report. The placeholder stays.
+- **自动封面：**
+  - 当 `gui/gui.rpy` 中的 `gui.main_menu_background` 为普通字符串字面量时，读取它；否则使用 `gui/main_menu.png`。原图完整放入封面（见上）；
+  - 图片可以是松散文件，也可以位于 `.rpa` 压缩包中（`rpa_index()` 已能读取索引）；
+  - 未找到或无法读取：没有封面，并在报告中多一行说明。占位图保留。
 
 - **Custom cover:** `--cover IMAGE`, and *Change cover…* in the desktop window, on the Import page and for games already on the SD card or the Switch. It overrides the automatic one and goes through the same conversion. The manifest marks it `"cover_custom"`, and an export with `--replace` keeps it (also one chosen on the Switch).
 - **Conversion:**
