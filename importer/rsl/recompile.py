@@ -61,8 +61,8 @@ def recompile_files(files, warnings, decompile=False, gamedir=None):
     if gamedir is not None:
         why = rpa_with_scripts(gamedir, files)
         if why:
-            raise Refused("--recompile: %s; the decompiler cannot reach inside an archive - "
-                          "extract it yourself and import the folder" % why)
+            raise Refused("--recompile: %s；反编译器无法处理压缩包内部 - "
+                          "请加 --unrpa 解开压缩包（解开到导出暂存区，源目录不变）" % why)
     compiled = [r for r in names if r.lower().endswith((".rpyc", ".rpymc"))]
     orphans = sorted(r for r in compiled if r[:-1] not in names)
     outside = [r for r in orphans if not r.startswith("tl/")]
