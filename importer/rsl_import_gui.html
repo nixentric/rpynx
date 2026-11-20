@@ -251,13 +251,13 @@ td .chip { margin-top: 0; }
     <label><input type="checkbox" id="decompile"> Decompile: rebuild the .rpy of .rpyc that have none, then recompile (Ren'Py 7)</label>
     <div class="choice">
       <label><input type="radio" name="decompiler" value="unrpyc" checked>
-        <span><b>unrpyc</b> (default)
-        <span>Pros: the long-standing Ren'Py decompiler; runs on the importer's own Python (3.9+); a script it cannot read is named and the rest are still decompiled.</span>
-        <span class="why">Cons: not on pip, run third_party/unrpyc/fetch.sh once; made for Ren'Py 8, reads 7 and 6.18 or newer; not in the packaged program.</span></span></label>
+        <span><b>unrpyc</b>（默认）
+        <span>优点：历史悠久的 Ren'Py 反编译器；无法读取的脚本会被指出，其余脚本仍会被反编译；打包程序已内置。</span>
+        <span class="why">缺点：从源码运行导入器时不在 pip 上，需先运行一次 third_party/unrpyc/fetch.sh；面向 Ren'Py 8 设计，可读取 7 和 6.18 或更新的版本。</span></span></label>
       <label><input type="radio" name="decompiler" value="rpycdec">
         <span><b>rpycdec</b>
-        <span>Pros: one install, pip install rpycdec; tested on Ren'Py 7.6.3 and 8.x by recompiling what it writes.</span>
-        <span class="why">Cons: needs Python 3.10+ (not macOS's own python3); stops at the first script it cannot read, so one broken file blocks the game; its package adds stand-in renpy/store modules to that Python.</span></span></label>
+        <span>优点：已通过重新编译其输出，在 Ren'Py 7.6.3 和 8.x 上测试；打包程序已内置。</span>
+        <span class="why">缺点：从源码运行导入器时需先 pip install rpycdec（Python 3.10+，不能用 macOS 自带的 python3）；遇到第一个无法读取的脚本就会停止，因此一个损坏的文件会阻止整个游戏。</span></span></label>
     </div>
   <div class="alert" id="hint-decompile" hidden>
     <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
