@@ -1075,9 +1075,9 @@ class SwitchFtpTest(unittest.TestCase):
             "New Game": ("missing", "new-game"), "By Hand": ("unknown", "by-hand"),
             "Gone Game": ("only", "gone"), "Notes": ("unreadable", None)})
         why = {r["title"]: r["why"] for r in rows}
-        self.assertEqual(why["Changed Game"], ["1 scripts or archives differ: script.rpyc"])
-        self.assertEqual(why["Grown Game"], ["5 files in the folder, 4 in the library", "1 byte more in the folder"])
-        self.assertEqual(why["Old Game"], ["the library copy came from Old"])
+        self.assertEqual(why["Changed Game"], ["1 个脚本或压缩包不同：script.rpyc"])
+        self.assertEqual(why["Grown Game"], ["文件夹中有 5 个文件，游戏库记录的来源有 4 个", "文件夹中多 1 个字节"])
+        self.assertEqual(why["Old Game"], ["游戏库中的副本来自 Old"])
         self.assertEqual([r["state"] for r in rows][:2], ["different", "different"], "differences first")
         self.assertEqual(imp.compare(col, self.URL), rows, "the same over FTP")
 

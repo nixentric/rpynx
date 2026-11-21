@@ -1,4 +1,6 @@
 """--recompile and --decompile: Python 2 games for the Ren'Py 8.5.3 runtime."""
+import ast
+import functools
 import os
 import re
 import shutil
@@ -84,6 +86,238 @@ def recompiled(files):
     return [(r, s) for r, s in files if not r.lower().endswith((".rpyc", ".rpymc")) and not r.startswith("cache/")]
 
 
+_PYTHON_BLOCK = re.compile(
+    r"^(?P<indent> *)(?:(?:init(?: +[-+]?\d+)? +|translate +\w+ +)?python"
+    r"(?: +(?:early|hide|in +[\w.]+))*|\$)"
+    r"(?:(?: *: *(?:#.*)?)|(?<=\$) +(?P<inline>.+))$"
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _py2_refactor():
+    try:
+        from fissix.refactor import RefactoringTool
+    except ImportError as e:
+        raise Refused("Python 2 源码转换需要 Fissix；请安装 importer/requirements.txt 中的依赖") from e
+    # Syntax and the standard-library moves a game needs to run on Python 3.12: print,
+    # except, xrange, dict iteration, imports (urllib2, cPickle, StringIO, ...), itertools.
+    names = ("print", "exec", "except", "raise", "numliterals", "ne", "xrange",
+             "dict", "unicode", "long", "basestring", "raw_input", "has_key",
+             "standarderror", "tuple_params", "xreadlines", "repr",
+             "imports", "urllib", "itertools", "itertools_imports", "next", "operator")
+    return RefactoringTool(["fissix.fixes.fix_" + name for name in names])
+
+
+# Python 2 modules Python 3 removed, with the exact replacement for each name used.
+# Fissix leaves `sets` alone; anything not listed here is refused, never guessed.
+_REMOVED_MODULES = {"sets": {"Set": "set", "ImmutableSet": "frozenset"}}
+
+
+def _removed_module_calls(source, filename):
+    """Rewrite or refuse uses of Python 2 modules that no longer exist (Katawa Shoujo's
+    `import sets` / `sets.Set()`), so the game fails here with the file name rather than
+    on the console with a ModuleNotFoundError."""
+    out, problems = [], []
+    for number, line in enumerate(source.splitlines(keepends=True), 1):
+        stripped = line.strip()
+        ending = line[len(line.rstrip("\r\n")):]
+        module = next((m for m in _REMOVED_MODULES
+                       if re.fullmatch(r"import\s+" + m + r"\s*;?", stripped)), None)
+        if module is not None:
+            out.append("pass" + ending if line[:1].isspace() else "")
+            continue
+        # `import a, sets` keeps a and drops only the gone name.
+        m = re.fullmatch(r"(?P<head>\s*import\s+)(?P<names>[^#]+?)(?P<tail>\s*(?:#.*)?)", line, re.S)
+        if m:
+            kept = [n.strip() for n in m["names"].split(",")
+                    if n.strip() not in _REMOVED_MODULES]
+            if len(kept) != len(m["names"].split(",")):
+                line = (m["head"] + ", ".join(kept) + m["tail"] + ending) if kept else "pass" + ending
+        for module, names in _REMOVED_MODULES.items():
+            for old, new in names.items():
+                line = line.replace(module + "." + old, new)
+            if re.search(r"(?<![\w.])" + re.escape(module) + r"\s*\.", line):
+                problems.append("%s:%d 使用了已从 Python 3 移除的模块 %r" % (filename, number, module))
+        out.append(line)
+    if problems:
+        raise Refused("无法自动转换：" + problems[0])
+    return "".join(out)
+
+
+def _text_file_calls(source, tree):
+    """Select legacy text loops with an explicit string separator (DDLC poemwords.txt).
+    Do not change other reads, including byte-oriented reads of a .txt file."""
+    edits = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.With):
+            continue
+        for item in node.items:
+            call = item.context_expr
+            binding = item.optional_vars
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name) and call.func.value.id == "renpy"
+                    and call.func.attr == "file" and len(call.args) == 1 and not call.keywords
+                    and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)
+                    and call.args[0].value.lower().endswith((".txt", ".csv", ".tsv"))
+                    and isinstance(binding, ast.Name)):
+                continue
+            for loop in node.body:
+                if not (isinstance(loop, ast.For) and isinstance(loop.iter, ast.Name)
+                        and loop.iter.id == binding.id and isinstance(loop.target, ast.Name)):
+                    continue
+                if any(isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute)
+                       and isinstance(x.func.value, ast.Name) and x.func.value.id == loop.target.id
+                       and x.func.attr == "split" and x.args and isinstance(x.args[0], ast.Constant)
+                       and isinstance(x.args[0].value, str) for x in ast.walk(loop)):
+                    edits.append((call.end_lineno - 1, call.end_col_offset - 1))
+                    break
+    if not edits:
+        return source
+    lines = source.splitlines(keepends=True)
+    for row, col in sorted(set(edits), reverse=True):
+        raw = lines[row].encode("utf-8")  # AST columns are UTF-8 offsets.
+        lines[row] = (raw[:col] + b', encoding="utf-8"' + raw[col:]).decode("utf-8")
+    return "".join(lines)
+
+
+def convert_py2_block(source, filename):
+    """Refactor one Python block without evaluating it or touching Ren'Py DSL."""
+    try:
+        tool = _py2_refactor()
+        try:
+            updated = tool.refactor_string(source if source.endswith("\n") else source + "\n", filename)
+        except Exception:
+            # Fissix uses an older grammar; preserve already-valid newer syntax.
+            ast.parse(source, filename)
+            return source
+        if updated is None:
+            return source
+        converted = str(updated)
+        converted = _text_file_calls(converted, ast.parse(converted, filename))
+        converted = _removed_module_calls(converted, filename)
+        ast.parse(converted, filename)   # the migration must still be valid Python 3
+        return converted
+    except Refused:
+        raise
+    except Exception as e:
+        raise Refused("无法将 Python 2 代码转换为 Python 3（%s：%s）" % (filename, e)) from e
+
+
+# A Ren'Py logical line may span unindented physical lines inside a string.
+_SCRIPT_TOKENS = re.compile(r'''\#[^\n]*|("""|\x27\x27\x27)(?:\\[\s\S]|(?!\1)[^\\])*\1|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|[()[\]{}]|\\\n|\n''', re.X)
+
+
+def _logical_rows(source):
+    """Rows starting inside literals and rows continuing a logical statement."""
+    import bisect
+
+    offsets = [m.start() for m in re.finditer("\n", source)]
+    literals, continuation = set(), set()
+    depth = 0
+    for m in _SCRIPT_TOKENS.finditer(source):
+        token = m[0]
+        if token in ("(", "[", "{"):
+            depth += 1
+        elif token in (")", "]", "}"):
+            depth = max(0, depth - 1)
+        elif token == "\\\n" or (token == "\n" and depth):
+            continuation.add(bisect.bisect_left(offsets, m.end()))
+        elif len(token) > 1 and "\n" in token:
+            literals.update(range(bisect.bisect_left(offsets, m.start()) + 1,
+                                  bisect.bisect_left(offsets, m.end()) + 1))
+    return literals, literals | continuation
+
+
+def convert_py2_blocks(path, rel):
+    with open(path, encoding="utf-8-sig", newline=None) as f:
+        source = f.read()
+    lines = source.splitlines(keepends=True)
+    i = 0
+    edits = []
+    inside_string, continued = _logical_rows(source)
+    if rel.lower().endswith("_ren.py"):
+        fixed = convert_py2_block(source, rel)
+        if fixed != source:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(fixed)
+        return fixed != source
+    while i < len(lines):
+        line = lines[i].rstrip("\n")
+        match = None if i in continued else _PYTHON_BLOCK.fullmatch(line)
+        if match is None:
+            i += 1
+            continue
+        filename = "%s:%d" % (rel, i + 1)
+        inline = match.group("inline")
+        if inline is not None:
+            end = i + 1
+            while end < len(lines) and end in continued:
+                end += 1
+            statement = inline + "\n" + "".join(lines[i + 1:end])
+            fixed = convert_py2_block(statement, filename)
+            if fixed != statement:
+                indent = match.group("indent")
+                if "\n" in fixed.rstrip("\n"):
+                    literal_rows, _ = _logical_rows(fixed)
+                    replacement = indent + "python:\n" + "".join(
+                        indent + "    " + text if j not in literal_rows and text.strip() else text
+                        for j, text in enumerate(fixed.splitlines(keepends=True)))
+                else:
+                    replacement = line[:match.start("inline")] + fixed
+                edits.append((i, end, replacement))
+            i = end
+            continue
+        indent = len(match.group("indent"))
+        start = end = i + 1
+        while end < len(lines):
+            body_line = lines[end]
+            if (end not in continued and body_line.strip() and not body_line.lstrip().startswith("#")
+                    and len(body_line) - len(body_line.lstrip(" ")) <= indent):
+                break
+            end += 1
+        while end > start and end - 1 not in inside_string and (
+                not lines[end - 1].strip() or len(lines[end - 1]) - len(lines[end - 1].lstrip(" ")) <= indent):
+            end -= 1
+        margins = [len(lines[j]) - len(lines[j].lstrip(" ")) for j in range(start, end)
+                   if j not in inside_string and lines[j].strip() and not lines[j].lstrip().startswith("#")]
+        if margins:
+            margin = " " * min(margins)
+            dedented = "".join(lines[j].removeprefix(margin) if j not in inside_string else lines[j]
+                               for j in range(start, end))
+            fixed = convert_py2_block(dedented, filename)
+            if fixed != dedented:
+                literal_rows, _ = _logical_rows(fixed)
+                replacement = "".join(margin + s if j not in literal_rows and s.strip() else s
+                                      for j, s in enumerate(fixed.splitlines(keepends=True)))
+                edits.append((start, end, replacement))
+        i = end
+    if edits:
+        for start, end, replacement in reversed(edits):
+            lines[start:end] = [replacement]
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.writelines(lines)
+    return bool(edits)
+
+
+def stage_py2_sources(gamedir, files, extra, workdir):
+    """Convert staged copies only; export overrides for the files that changed."""
+    out = dict(extra)
+    changed = 0
+    staged = tempfile.mkdtemp(prefix="python3-sources-", dir=workdir)
+    for rel, _ in files:
+        if not rel.lower().endswith((".rpy", ".rpym", "_ren.py")):
+            continue
+        src = out.get(rel) or os.path.join(gamedir, *rel.split("/"))
+        dst = os.path.join(staged, *rel.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst)
+        did_change = convert_py2_blocks(dst, rel)
+        if did_change:
+            changed += 1
+            out[rel] = dst
+    return out, changed
+
+
 def find_unrpyc():
     """How to run unrpyc: the exe embedded in the packaged program, or its source from
     fetch.sh run on the importer's own Python (3.9+); None when neither is there."""
@@ -113,9 +347,8 @@ def decompile_scripts(gamedir, compiled, tool, workdir, warnings, rpycdec_python
             else [sys.executable, unrpyc, "--no-init-offset", copies]
     else:
         bundled = bundled_tool("rpycdec")
-        # The embedded exe runs directly; from source it is `-m rpycdec` on its Python.
-        cmd = [rpycdec_python, "-m", "rpycdec"] if rpycdec_python \
-            else ([bundled, "decompile", copies] if bundled else [find_tool(("rpycdec",)), "decompile", copies])
+        cmd = [rpycdec_python, "-m", "rpycdec"] if rpycdec_python else [bundled or find_tool(("rpycdec",))]
+        cmd += ["decompile", copies]
         if not cmd[0]:
             raise Refused("--decompile：未找到 rpycdec；打包程序应自带它（重新构建时请 "
                           "`pip install rpycdec`），从源码运行时也请安装它（需要 Python 3.10+），"
@@ -174,28 +407,37 @@ def decompile_scripts(gamedir, compiled, tool, workdir, warnings, rpycdec_python
 
 
 EMPTY_ATL = re.compile(r"^(\s*(?:scene|show|hide|window|with|play|stop|queue|pause)\b[^:\n]*):$")
+EMPTY_INIT = re.compile(r"^(?P<indent> *)init(?: +[-+]?\d+)? *: *(?:#.*)?$")
 
 
 def fix_empty_atl_blocks(out):
-    """Ren'Py 6.x allowed an ATL block with no clauses (`scene bg:` and nothing in it);
-    8.5.3 refuses the file with "expects a non-empty block" (katawa-shoujo's decompiled
-    scripts). A decompiled line that ends in ':' but is followed by nothing indented
-    under it loses its colon, turning the empty block into the plain statement."""
+    """Ren'Py 6.x allowed empty ATL and init blocks; 8.5.3 rejects them. A bare
+    `scene bg:` is a plain scene statement if nothing is indented beneath it, so drop
+    its colon. An empty `init -501:` keeps its priority but needs a `pass` body."""
     fixed = []
     for rel, path in out.items():
         with open(path, encoding="utf-8", errors="surrogateescape") as f:
             lines = f.read().splitlines()
         changed = False
-        for i, line in enumerate(lines):
-            if not EMPTY_ATL.match(line):
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            atl = EMPTY_ATL.match(line)
+            init = EMPTY_INIT.match(line)
+            if not atl and not init:
+                i += 1
                 continue
-            nxt = next((l for l in lines[i + 1:] if l.strip()), "")
-            if nxt.strip().startswith("#") :
-                nxt = next((l for l in lines[i + 1:] if l.strip() and not l.strip().startswith("#")), "")
-            indent = len(line) - len(line.lstrip())
-            if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= indent:
+            indent = len(line) - len(line.lstrip(" "))
+            nxt = next((l for l in lines[i + 1:] if l.strip() and not l.lstrip().startswith("#")), "")
+            empty = not nxt or len(nxt) - len(nxt.lstrip(" ")) <= indent
+            if empty and atl:
                 lines[i] = line[:-1]
                 changed = True
+            elif empty and init:
+                lines.insert(i + 1, " " * (indent + 4) + "pass")
+                changed = True
+                i += 1
+            i += 1
         if changed:
             with open(path, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
                 f.write("\n".join(lines) + "\n")
