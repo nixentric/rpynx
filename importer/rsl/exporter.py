@@ -1,6 +1,6 @@
 """Writing an analysed game into the library, on disk or over FTP."""
+from .i18n import tr
 import contextlib
-import ftplib
 import json
 import os
 import shutil
@@ -8,7 +8,8 @@ import tempfile
 import unicodedata
 
 from .common import ERRORS, Refused
-from .library import Ftp, games_dir, in_game_folder, is_ftp, library_game, open_library
+from .library import games_dir, in_game_folder, is_ftp, library_game, open_library
+from .mtp import is_mtp
 from .media import ART, convert_art, reencode
 from .rpa import packable, PACKED, Rpa
 from .tools import rmtree
@@ -56,12 +57,12 @@ def copy_files(manifest, gamedir, files, extra, progress, put, workdir, mkdir=No
         for done, rel in enumerate(todo):
             source = extra.get(rel) or os.path.join(gamedir, *rel.split("/"))   # "../": beside game/
             if rel in convert:
-                progress(done, len(todo), rel, "re-encoding %d/%d" % (recode.index(rel) + 1, len(recode)))
+                progress(done, len(todo), rel, tr("重编码 %d/%d") % (recode.index(rel) + 1, len(recode)))
                 target = os.path.join(workdir, "reencoded" + os.path.splitext(rel)[1])
                 error = reencode(source, target, convert[rel])
                 if error:
                     del convert[rel]
-                    manifest["performance"]["issues"].append("%s: re-encoding failed (%s); copied unchanged" % (rel, error))
+                    manifest["performance"]["issues"].append(tr("%s：重编码失败（%s）；已按原样复制") % (rel, error))
                 else:
                     source = target
             else:
@@ -112,16 +113,16 @@ def export(manifest, gamedir, files, out, replace, extra=None, progress=None, ar
     1/2" or ""; if it raises, the staged copy is removed and the old export stays as it was.
     Over FTP it is also called during an upload, with done + the fraction sent."""
     if manifest["status"] == "unsupported":
-        raise Refused("not exported: no runtime can run this game")
+        raise Refused(tr("未导出：没有任何运行时能运行此游戏"))
     progress = progress or (lambda *a: None)
     manifest, art = dict(manifest), dict(art or {})   # what --replace keeps is this export's only
-    if is_ftp(out):
-        return ftp_export(manifest, gamedir, files, out, replace, extra, progress, art)
+    if is_ftp(out) or is_mtp(out):
+        return remote_export(manifest, gamedir, files, out, replace, extra, progress, art)
     games = games_dir(out)
     dest = os.path.join(games, manifest["id"])
     if os.path.lexists(dest) and not replace:
-        raise Refused("%s already exists; pass --replace to update its game/ and manifest.json "
-                      "(saves are kept)" % dest)
+        raise Refused(tr("%s 已存在；请加 --replace 以更新其 game/ 和 manifest.json"
+                      "（存档保留）") % dest)
     try:
         with open(os.path.join(dest, "manifest.json"), encoding="utf-8") as f:
             keep_chosen(manifest, art, json.load(f))   # the kept files stay where they are
@@ -169,61 +170,61 @@ def export(manifest, gamedir, files, out, replace, extra=None, progress=None, ar
     return dest
 
 
-def ftp_export(manifest, gamedir, files, out, replace, extra, progress, art):
+def remote_export(manifest, gamedir, files, out, replace, extra, progress, art):
     """export() to the Switch: uploads into games/.uploading-<id>, then renames it into
     place. The previous version waits in games/.old-<id> until its game/saves and chosen
     pictures are moved over."""
     gid = manifest["id"]
     dest, stage, old = "games/" + gid, "games/.uploading-" + gid, "games/.old-" + gid
-    with contextlib.closing(Ftp(out)) as ftp:
-        have = ftp.entries("games")
+    with contextlib.closing(open_library(out)) as remote:
+        have = remote.entries("games")
         if gid in have and not replace:
-            raise Refused("%s/%s already exists; replace it to update its game/ and manifest.json "
-                          "(saves are kept)" % (games_dir(out), gid))
+            raise Refused(tr("%s/%s 已存在；请替换以更新其 game/ 和 manifest.json"
+                          "（存档保留）") % (games_dir(out), gid))
         if ".old-" + gid in have:
-            raise Refused("%s/.old-%s is left from an update that stopped half way and may hold saves "
-                          "(game/saves); move what you need out of it, delete it, then try again"
+            raise Refused(tr("%s/.old-%s 是一次中途停止的更新留下的，可能存有存档（game/saves）；"
+                          "请先取出需要的内容，删除它，然后重试")
                           % (games_dir(out), gid))
         if ".uploading-" + gid in have:
-            ftp.rmtree(stage)   # a cancelled or failed upload; it never holds saves
-        keep = keep_chosen(manifest, art, library_game(ftp, gid)) if gid in have else []
+            remote.rmtree(stage)   # a cancelled or failed upload; it never holds saves
+        keep = keep_chosen(manifest, art, library_game(remote, gid)) if gid in have else []
         # The sources' size: what is sent, give or take a re-encoded video and the archive index.
         extra = extra or {}
-        ftp.announce(sum(os.path.getsize(extra.get(rel) or os.path.join(gamedir, *rel.split("/")))
+        remote.announce(sum(os.path.getsize(extra.get(rel) or os.path.join(gamedir, *rel.split("/")))
                          for rel in dict.fromkeys([r for r, _ in files] + sorted(extra)))
                      + sum(os.path.getsize(p) for p in art.values()))
         def put(source, rel, tick):   # as on disk: game/…, and ../ names beside it
-            ftp.put(source, stage + "/" + "/".join(place(rel)), tick)
+            remote.put(source, stage + "/" + "/".join(place(rel)), tick)
         try:
             work = tempfile.mkdtemp(prefix="rsl-import-")
             try:
                 copy_files(manifest, gamedir, files, extra, progress, put, work,
-                           lambda rel_dir: ftp.mkdirs(stage + "/game/" + rel_dir))
+                           lambda rel_dir: remote.mkdirs(stage + "/game/" + rel_dir))
             finally:
                 rmtree(work)
             for key, path in art.items():
-                ftp.put(path, stage + "/" + manifest[key])
-            ftp.mkdirs(stage + "/game")
-            ftp.write(stage + "/manifest.json", manifest_json(manifest).encode("utf-8"))
+                remote.put(path, stage + "/" + manifest[key])
+            remote.mkdirs(stage + "/game")
+            remote.write(stage + "/manifest.json", manifest_json(manifest).encode("utf-8"))
         except BaseException:
-            ftp.close()   # it may be mid-transfer: clean up over a new connection
-            with contextlib.suppress(*ERRORS), contextlib.closing(Ftp(out)) as again:
+            remote.close()   # it may be mid-transfer: clean up over a new connection
+            with contextlib.suppress(*ERRORS), contextlib.closing(open_library(out)) as again:
                 again.rmtree(stage)
             raise
         try:
             if gid in have:
-                ftp.rename(dest, old)
-            ftp.rename(stage, dest)
+                remote.rename(dest, old)
+            remote.rename(stage, dest)
             if gid in have:
-                if "saves" in ftp.entries(old + "/game"):
-                    ftp.rename(old + "/game/saves", dest + "/game/saves")
+                if "saves" in remote.entries(old + "/game"):
+                    remote.rename(old + "/game/saves", dest + "/game/saves")
                 for name in keep:
-                    if name in ftp.entries(old):
-                        ftp.rename(old + "/" + name, dest + "/" + name)
-                ftp.rmtree(old)
-        except ftplib.all_errors as e:
-            raise Refused("the upload is complete, but moving it into place stopped (%s). In %s, "
-                          ".uploading-%s is the new copy and .old-%s the previous one with its game/saves"
+                    if name in remote.entries(old):
+                        remote.rename(old + "/" + name, dest + "/" + name)
+                remote.rmtree(old)
+        except ERRORS as e:
+            raise Refused(tr("上传已完成，但将其移动到位时中断了（%s）。在 %s 中，"
+                          ".uploading-%s 是新副本，.old-%s 是上一个副本，其中含其 game/saves")
                           % (e, games_dir(out), gid, gid))
     return games_dir(out) + "/" + gid
 
@@ -241,8 +242,7 @@ def set_art(out, game_id, key, image):
         with contextlib.closing(open_library(out)) as lib:
             manifest = library_game(lib, game_id)
             if manifest is None:
-                raise Refused("%s has no manifest.json, which names the pictures; export it with "
-                              "the importer first" % game_id)
+                raise Refused(tr("%s 没有 manifest.json（其中记录图片）；请先在导入器中导出它") % game_id)
             with open(path, "rb") as f:
                 lib.write("games/%s/%s.jpg" % (game_id, key), f.read())
             manifest[key], manifest[key + "_custom"] = key + ".jpg", True

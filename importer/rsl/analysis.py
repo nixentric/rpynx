@@ -1,4 +1,5 @@
 """Analysing a game: game directory, Ren'Py version, Python generation, checks, the manifest."""
+from .i18n import tr
 import os
 import re
 import stat
@@ -53,7 +54,7 @@ def find_gamedir(root, depth=0):
         dirs = [n for n in names if isdir(n)]
         if len(dirs) == 1:
             return find_gamedir(os.path.join(root, dirs[0]), depth + 1)
-    raise Refused("未找到 Ren'Py 游戏目录（需要含 .rpy/.rpyc/.rpa 文件的 game/）")
+    raise Refused(tr("未找到 Ren'Py 游戏目录（需要含 .rpy/.rpyc/.rpa 文件的 game/）"))
 
 
 def scan(gamedir, top_excludes):
@@ -168,12 +169,12 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
     reasons = []
     basedir, gamedir, files, skipped = game_files(root)
     if skipped:
-        warnings.append("跳过了 %d 个链接或特殊文件：%s" % (len(skipped), examples(skipped)))
+        warnings.append(tr("跳过了 %d 个链接或特殊文件：%s") % (len(skipped), examples(skipped)))
     siblings = root_files(basedir, gamedir, files)
     root_side = {"../" + rel: os.path.join(basedir, *rel.split("/")) for rel, _ in siblings}
     if unrpa:
         if not workdir:
-            raise Refused("--unrpa 需要一个暂存目录（命令行与窗口都会给出）")
+            raise Refused(tr("--unrpa 需要一个暂存目录（命令行与窗口都会给出）"))
         # basedir stays the original: the engine (renpy/, lib/) is detected there, and
         # title_and_id names the game from it; only file access moves to the staging.
         gamedir, files = extract_rpas(gamedir, files, workdir, warnings)
@@ -182,7 +183,7 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
         ext = os.path.splitext(rel)[1].lower()
         exts[ext] = exts.get(ext, 0) + 1
     if not any(exts.get(e) for e in SCRIPT_EXTS):
-        raise Refused("%s 中没有 Ren'Py 脚本（.rpy/.rpyc/.rpa）" % gamedir)
+        raise Refused(tr("%s 中没有 Ren'Py 脚本（.rpy/.rpyc/.rpa）") % gamedir)
 
     # Python generation: engine lib/ first, then the .rpyc pickles.
     hints = {}
@@ -199,60 +200,60 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
     if version is None and kind == "directory" and os.path.isdir(os.path.join(parent, "renpy")):
         version = renpy_version(parent, py_hint)
         if version:
-            warnings.append("Ren'Py 版本读自外层 %r 文件夹的 renpy/（SDK 项目或直接给出的 "
-                            "game/ 文件夹）" % os.path.basename(parent))
+            warnings.append(tr("Ren'Py 版本读自外层 %r 文件夹的 renpy/（SDK 项目或直接给出的 "
+                            "game/ 文件夹）") % os.path.basename(parent))
     vt = tuple(int(x) for x in version.split(".")[:3]) if version else None
 
     python = ("3" if vt[0] >= 8 else "2") if vt else (py_hint or "unknown")
     seen = set("/".join(hints.values()).split("/")) | {python}
     if len(seen - {"", "unknown"}) > 1:
-        warnings.append("Python 版本线索相互冲突：%s；采用 %s" % (
-            ", ".join("%s says %s" % kv for kv in sorted(hints.items())), python))
+        warnings.append(tr("Python 版本线索相互冲突：%s；采用 %s") % (
+            ", ".join(tr("%s 指向 %s") % kv for kv in sorted(hints.items())), python))
 
     if vt and vt[0] == 8:
         if vt[:2] < RUNTIME_VERSION[:2]:
-            warnings.append("由 Ren'Py %s 构建；只有 8.5.x 在硬件上运行过，8.5.3 能否加载更旧的 "
-                            "8.x .rpyc 尚未测试（docs/COMPATIBILITY.md）" % version)
+            warnings.append(tr("由 Ren'Py %s 构建；只有 8.5.x 在硬件上运行过，8.5.3 能否加载更旧的 "
+                            "8.x .rpyc 尚未测试（docs/COMPATIBILITY.md）") % version)
         elif vt > RUNTIME_VERSION:
-            warnings.append("由 Ren'Py %s 构建，比运行时（8.5.3）更新" % version)
+            warnings.append(tr("由 Ren'Py %s 构建，比运行时（8.5.3）更新") % version)
     elif vt and vt[0] > 8:
-        reasons.append("Ren'Py %s：还没有支持 Ren'Py %d 的运行时" % (version, vt[0]))
+        reasons.append(tr("Ren'Py %s：还没有支持 Ren'Py %d 的运行时") % (version, vt[0]))
     elif python == "3":
-        warnings.append("Ren'Py 版本未知（没有 renpy/ 文件夹）；Python 3 的 .rpyc 文件 "
-                        "意味着是 Ren'Py 8.x")
+        warnings.append(tr("Ren'Py 版本未知（没有 renpy/ 文件夹）；Python 3 的 .rpyc 文件 "
+                        "意味着是 Ren'Py 8.x"))
     elif python != "2":
-        reasons.append("无法判断 Ren'Py 版本或 Python 世代（没有 renpy/、lib/ "
-                       "或 .rpyc 文件）")
+        reasons.append(tr("无法判断 Ren'Py 版本或 Python 世代（没有 renpy/、lib/ "
+                       "或 .rpyc 文件）"))
     if recompile and python != "2":
-        raise Refused("--recompile 仅适用于 Python 2 游戏（Ren'Py 7 或更旧）")
+        raise Refused(tr("--recompile 仅适用于 Python 2 游戏（Ren'Py 7 或更旧）"))
     decompiled = {}
     suggest = {}   # importer options that would fix something found here, with why
     if recompile:
         files, orphans = recompile_files(files, warnings, decompile, gamedir)
         if orphans:
             if decompile == "unrpyc" and vt and vt < (6, 18):
-                raise Refused("--decompile：unrpyc 只能反编译 Ren'Py 6.18 及更新版本，而非 %s" % version)
+                raise Refused(tr("--decompile：unrpyc 只能反编译 Ren'Py 6.18 及更新版本，而非 %s") % version)
             decompiled = decompile_scripts(gamedir, orphans, decompile, workdir, warnings, rpycdec_python)
             files += [(r, os.path.getsize(p)) for r, p in sorted(decompiled.items())]
     elif python == "2":
         try:
             orphans = recompile_files(files, [], decompile=True, gamedir=gamedir)[1]
-            reasons.append("%s 使用 Python 2；还没有 Python 2 运行时（附带 .rpy 源码可尝试 --recompile，"
-                           "否则尝试 --decompile）" % ("Ren'Py " + version if vt else "这个游戏"))
+            reasons.append(tr("%s 使用 Python 2；还没有 Python 2 运行时（附带 .rpy 源码可尝试 --recompile，"
+                           "否则尝试 --decompile）") % ("Ren'Py " + version if vt else tr("这个游戏")))
         except Refused:
             orphans = None   # an .rpa holds compiled scripts or cannot be checked
-            reasons.append("%s 使用 Python 2，且其脚本在 .rpa 压缩包内；还没有 Python 2 运行时"
-                           "——可尝试 --unrpa 解开压缩包，然后 --decompile 反编译"
-                           % ("Ren'Py " + version if vt else "这个游戏"))
-            suggest["unrpa"] = ("脚本在 .rpa 压缩包内：解开它们成散文件（到导出暂存区，源目录不变），"
-                                "然后即可反编译并用 Python 3 编译游戏（实验性功能）")
+            reasons.append(tr("%s 使用 Python 2，且其脚本在 .rpa 压缩包内；还没有 Python 2 运行时"
+                           "——可尝试 --unrpa 解开压缩包，然后 --decompile 反编译")
+                           % ("Ren'Py " + version if vt else tr("这个游戏")))
+            suggest["unrpa"] = (tr("脚本在 .rpa 压缩包内：解开它们成散文件（到导出暂存区，源目录不变），"
+                                "然后即可反编译并用 Python 3 编译游戏（实验性功能）"))
         if orphans is not None and all(r.startswith("tl/") for r in orphans):
-            suggest["recompile"] = ("附带全部 .rpy 源码的 Python 2 游戏：Ren'Py 8.5.3 可以用 "
-                                    "Python 3 编译它们，因此可以导出（实验性功能）")
+            suggest["recompile"] = (tr("附带全部 .rpy 源码的 Python 2 游戏：Ren'Py 8.5.3 可以用 "
+                                    "Python 3 编译它们，因此可以导出（实验性功能）"))
         if orphans:
-            suggest["decompile"] = ("%d 个编译后的脚本从未被反编译：它们没有 .rpy 源码 "
+            suggest["decompile"] = (tr("%d 个编译后的脚本从未被反编译：它们没有 .rpy 源码 "
                                     "（%s）。unrpyc 或 rpycdec 可以重建它们，然后 Ren'Py 8.5.3 会用 "
-                                    "Python 3 编译游戏（实验性功能）" % (len(orphans), examples(orphans)))
+                                    "Python 3 编译游戏（实验性功能）") % (len(orphans), examples(orphans)))
     exts = {}
     for rel, _ in files:
         ext = os.path.splitext(rel)[1].lower()
@@ -260,15 +261,15 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
 
     native = [r for r, _ in files if r.lower().endswith(NATIVE_EXTS)]
     if native:
-        warnings.append("无法在 Switch 上加载的原生代码：%s；游戏一旦导入就会失败" %
+        warnings.append(tr("无法在 Switch 上加载的原生代码：%s；游戏一旦导入就会失败") %
                         examples(native))
     if os.path.isdir(os.path.join(gamedir, "python-packages")):
-        warnings.append("存在 game/python-packages：必须是纯 Python 3.12，并避免使用 ctypes、"
-                        "ssl、sqlite3、mmap、subprocess、multiprocessing")
+        warnings.append(tr("存在 game/python-packages：必须是纯 Python 3.12，并避免使用 ctypes、"
+                        "ssl、sqlite3、mmap、subprocess、multiprocessing"))
     pys = [r for r, _ in files if r.endswith(".py") and not r.endswith("_ren.py")
            and not r.startswith("python-packages/")]
     if pys:
-        warnings.append("game/ 中有 %d 个 Python 模块（%s）：与 python-packages 同样的限制" % (
+        warnings.append(tr("game/ 中有 %d 个 Python 模块（%s）：与 python-packages 同样的限制") % (
             len(pys), examples(pys)))
     rpa_bad = []
     for rel, _ in files:
@@ -277,7 +278,7 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
                 if f.read(8) not in (b"RPA-3.0 ", b"RPA-2.0 "):
                     rpa_bad.append(rel)
     if rpa_bad:
-        warnings.append("压缩包头非标准：%s；游戏需要自己的加载器（未测试）" % examples(rpa_bad))
+        warnings.append(tr("压缩包头非标准：%s；游戏需要自己的加载器（未测试）") % examples(rpa_bad))
 
     media = {}
     for rel, size in files:
@@ -286,16 +287,16 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
             media[ext] = media.get(ext, 0) + 1
     midi = [r for r, _ in files if r.lower().endswith(NO_PLAY_EXTS)]
     if midi:
-        warnings.append("Ren'Py 无法播放 MIDI：%s" % examples(midi))
+        warnings.append(tr("Ren'Py 无法播放 MIDI：%s") % examples(midi))
     if siblings:
         files += [("../" + rel, size) for rel, size in siblings]
-        warnings.append("%d 个文件随 game/ 位于游戏文件夹中（%s），将导出到 game/ 旁边"
+        warnings.append(tr("%d 个文件随 game/ 位于游戏文件夹中（%s），将导出到 game/ 旁边")
                         % (len(siblings), examples([rel for rel, _ in siblings])))
     issues, convert, extra, coverage, would_fix = performance(
         gamedir, files, warnings, optimize, workdir, loose_paths=root_side)
     if would_fix:
-        suggest["optimize"] = ("%d 个视频高于 %d fps（%s）：以相同尺寸重编码为 %d fps，"
-                               "可减少 Switch 的 CPU 负担和发热" % (len(would_fix), MAX_VIDEO_FPS,
+        suggest["optimize"] = (tr("%d 个视频高于 %d fps（%s）：以相同尺寸重编码为 %d fps，"
+                               "可减少 Switch 的 CPU 负担和发热") % (len(would_fix), MAX_VIDEO_FPS,
                                                                  examples(would_fix, 2), MAX_VIDEO_FPS))
     extra.update(root_side)
     extra.update(decompiled)
@@ -307,15 +308,15 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
         py2_converted = True
         files = [(rel, os.path.getsize(extra[rel]) if rel in extra else size) for rel, size in files]
         if converted_count:
-            warnings.append("已将 %d 个 Python 2 脚本的代码块迁移为 Python 3，并修复旧版语法空块；"
-                            "源文件未修改" % converted_count)
+            warnings.append(tr("已将 %d 个 Python 2 脚本的代码块迁移为 Python 3，并修复旧版语法空块；"
+                            "源文件未修改") % converted_count)
     precompiled = {}
     input_hashes = script_hashes(gamedir, files, root_side)
     if precompile:
         if reasons:
-            raise Refused("--precompile：请先解决游戏不受支持的原因：" + reasons[0])
+            raise Refused(tr("--precompile：请先解决游戏不受支持的原因：") + reasons[0])
         if workdir is None:
-            raise Refused("--precompile 需要暂存目录")
+            raise Refused(tr("--precompile 需要暂存目录"))
         precompiled = precompile_scripts(gamedir, files, extra, workdir)
         extra.update(precompiled)
         files = [(rel, size) for rel, size in files if rel not in precompiled]
@@ -323,16 +324,16 @@ def analyze(root, kind, source, game_id=None, extract_warnings=(), recompile=Fal
         exts[".rpyc"] = sum(rel.lower().endswith(".rpyc") and not rel.startswith("../") for rel, _ in files)
     big = [r for r, s in files if s >= LARGE_FILE_BYTES]
     if big:
-        warnings.append("存在 2 GiB 或更大的文件（%s）：FAT32 SD 卡无法容纳 4 GiB 或更大的文件；"
-                        "请使用 exFAT" % examples(big))
+        warnings.append(tr("存在 2 GiB 或更大的文件（%s）：FAT32 SD 卡无法容纳 4 GiB 或更大的文件；"
+                        "请使用 exFAT") % examples(big))
     packed = [r for r, _ in files if packable(r)]
     if packed:
-        warnings.append("%d 个文件名含非 ASCII 字符（%s），将打包进 %s.rpa：Switch 的 SD 卡无法列出 "
-                        "这种名称（硬件运行 20）" % (len(packed), examples(packed), PACKED))
+        warnings.append(tr("%d 个文件名含非 ASCII 字符（%s），将打包进 %s.rpa：Switch 的 SD 卡无法列出 "
+                        "这种名称（硬件运行 20）") % (len(packed), examples(packed), PACKED))
     loose = [r for r, _ in files if not r.isascii() and not packable(r)]
     if loose:
-        warnings.append("脚本或压缩包名含非 ASCII 字符（%s）：Ren'Py 无法从压缩包加载它们，"
-                        "Switch 的 SD 卡也无法列出它们；游戏可能找不到这些文件" % examples(loose))
+        warnings.append(tr("脚本或压缩包名含非 ASCII 字符（%s）：Ren'Py 无法从压缩包加载它们，"
+                        "Switch 的 SD 卡也无法列出它们；游戏可能找不到这些文件") % examples(loose))
 
     title, default_id = title_and_id(root, kind, source, basedir, gamedir)
     game_id = default_id if game_id is None else game_id
@@ -506,24 +507,24 @@ def load(source, tmp, game_id=None, recompile=False, optimize=False, decompile=N
 
 def report(m):
     lines = ["%s  (id: %s)" % (m["title"], m["id"]),
-             "  来源：  %s %s" % (m["source"]["type"], m["source"]["name"]),
+             tr("  来源：  %s %s") % (m["source"]["type"], m["source"]["name"]),
              "  Ren'Py:  %s   Python：%s" % (m["renpy_version"] or "unknown", m["python"]),
-             "  状态：  %s" % (m["status"].upper() + ("（运行时 " + m["runtime"] + "）" if m["runtime"] else "")),
-             "  文件：   game/ 中 %d 个，%.1f MB（rpa %d，rpy %d，rpyc %d，rpym %d）" % (
+             tr("  状态：  %s") % (m["status"].upper() + (tr("（运行时 ") + m["runtime"] + "）" if m["runtime"] else "")),
+             tr("  文件：   game/ 中 %d 个，%.1f MB（rpa %d，rpy %d，rpyc %d，rpym %d）") % (
                  m["files"]["count"], m["files"]["total_bytes"] / 1e6, m["files"]["rpa"],
                  m["files"]["rpy"], m["files"]["rpyc"], m["files"]["rpym"]),
-             "  媒体：   %s" % (", ".join("%s %d" % kv for kv in m["media"].items()) or "无")]
-    pictures = ["%s%s" % (m[k], "（已选择）" if m.get(k + "_custom") else "") for k in ("cover",) if m.get(k)]
-    lines.append("  图片： %s" % (", ".join(pictures) or "无；加载器将显示占位图"))
+             tr("  媒体：   %s") % (", ".join("%s %d" % kv for kv in m["media"].items()) or tr("无"))]
+    pictures = ["%s%s" % (m[k], tr("（已选择）") if m.get(k + "_custom") else "") for k in ("cover",) if m.get(k)]
+    lines.append(tr("  图片： %s") % (", ".join(pictures) or tr("无；加载器将显示占位图")))
     for key in ("reasons", "warnings"):
         if m[key]:
-            lines.append("  %s:" % ("无法支持的原因" if key == "reasons" else "警告"))
+            lines.append("  %s:" % (tr("无法支持的原因") if key == "reasons" else tr("警告")))
             lines += ["    - " + w for w in m[key]]
     cov = m["performance"]["coverage"]
-    lines.append("  已检查：%d 个散装 + %d 个压缩包内图像/视频；%d 个无法读取的压缩包" % (
+    lines.append(tr("  已检查：%d 个散装 + %d 个压缩包内图像/视频；%d 个无法读取的压缩包") % (
         cov["loose_media"], cov["archived_media"], len(cov["locked_archives"])))
     issues = m["performance"]["issues"]
-    lines.append("  Switch 性能：%s" % ("%d 条问题，详见加载器" % len(issues) if issues else "正常"))
+    lines.append(tr("  Switch 性能：%s") % (tr("%d 条问题，详见加载器") % len(issues) if issues else tr("正常")))
     lines += ["    ! " + i for i in issues]
-    lines += ["  建议：--%s：%s" % kv for kv in m.get("suggested_options", {}).items()]
+    lines += [tr("  建议：--%s：%s") % kv for kv in m.get("suggested_options", {}).items()]
     return "\n".join(lines)
