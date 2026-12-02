@@ -51,6 +51,9 @@ def text_field_press(action):
     """Called on a button press; True if a text field took it.
     - Right after the keyboard closes, the press that closed it is dropped.
     - Y, or A with no button selected, opens the keyboard again.
+    - Y submits a field that would finish on Enter, so a game's input screen
+      with focusable buttons but no reachable OK cannot reopen the keyboard
+      forever (2026-11-30: SYL's name screens). A's reopen role stays.
     - A on a screen with no buttons at all presses Enter, because A cannot
       submit a Ren'Py input (input_enter is K_RETURN only)."""
     if action not in ("confirm", "back", "hide_ui") or active_input() is None:
@@ -60,6 +63,11 @@ def text_field_press(action):
     focus = renpy.display.focus
     if action == "back" or (action == "confirm" and focus.get_focused() is not None):
         return False
+    if action == "hide_ui" and _finishes_on_enter(active_input()):
+        for kind in (pygame.KEYDOWN, pygame.KEYUP):
+            pygame.event.post(pygame.event.Event(kind, key=pygame.K_RETURN, mod=0, scancode=40,
+                                                 unicode="\r", repeat=False))
+        return True
     buttons = [f for f in focus.focus_list if f.x is not None and f.widget.style.keyboard_focus]
     if action == "confirm" and not buttons and _finishes_on_enter(active_input()):
         for kind in (pygame.KEYDOWN, pygame.KEYUP):
