@@ -6,7 +6,7 @@
 #  inputname   _rslnx mock): it opens once, its text replaces the field's, and
 #              nothing moves on until the player presses a button (runs 14-16)
 #  inputbuttons a SYL-like name screen: focusable buttons but no reachable OK;
-#              A reopens the keyboard, Y submits the field (2026-11-30)
+#              A reopens the keyboard, X/Y submit the field (2026-11-30)
 #  cards       on a screen of cards the first is selected at once; D-pad + A picks
 #              another (Forbidden Fantasy's outfit screen, run 16)
 #  pause       a pause with only the quick menu up: A continues it
@@ -54,8 +54,10 @@ check "name screen: Cancel keeps the default" \
     "$(RSL_FAKE_KEYBOARD=cancel RSL_TAPS=3:down,4:confirm run name-cancel inputname bridge)" "name='"'"'Syd'"'"' keyboard opened 1 time"
 check "name screen with inert buttons: A reopens (dead-end repro)" \
     "$(RSL_FAKE_KEYBOARD=type:Nina RSL_TAPS=2:confirm run inputbtn-a inputbuttons bridge 12)" "(no result) keyboard opened 2 time"
-check "name screen with inert buttons: Y submits the field" \
+check "name screen with inert buttons: X (hide_ui) submits the field" \
     "$(RSL_FAKE_KEYBOARD=type:Nina RSL_TAPS=2:confirm,4:hide_ui run inputbtn-y inputbuttons bridge 12)" "name='"'"'Nina'"'"' keyboard opened 2 time"
+check "name screen with inert buttons: Y (history role) submits the field" \
+    "$(RSL_FAKE_KEYBOARD=type:Nina RSL_TAPS=2:confirm,4:history run inputbtn-y inputbuttons bridge 12)" "name='"'"'Nina'"'"' keyboard opened 2 time"
 check "outfit cards: the first card is selected at once, A picks it" \
     "$(RSL_TAPS=3:confirm run cards-a cards bridge)" "picked='"'"'Elven Archer'"'"'"
 check "outfit cards: D-pad right then A picks the second card" \
