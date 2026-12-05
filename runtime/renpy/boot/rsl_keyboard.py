@@ -51,16 +51,31 @@ def text_field_press(action):
     """Called on a button press; True if a text field took it.
     - Right after the keyboard closes, the press that closed it is dropped.
     - Y, or A with no button selected, opens the keyboard again.
+    - X (hide_ui), and the physical Y button (the history action) on a screen
+      with buttons, submit a field that would finish on Enter, so a game's
+      input screen with focusable buttons but no reachable OK cannot reopen
+      the keyboard forever (2026-11-30: SYL's name screens; the Y wiring added
+      2026-12-02 - the first build keyed on hide_ui only, which the physical
+      Y button never delivers: it maps to the history action). A's reopen
+      role stays. Anywhere else, Y still opens history.
     - A on a screen with no buttons at all presses Enter, because A cannot
       submit a Ren'Py input (input_enter is K_RETURN only)."""
-    if action not in ("confirm", "back", "hide_ui") or active_input() is None:
+    if action not in ("confirm", "back", "hide_ui", "history") or active_input() is None:
         return False
     if time.monotonic() - _closed_at < 0.5:
         return True
     focus = renpy.display.focus
+    buttons = [f for f in focus.focus_list if f.x is not None and f.widget.style.keyboard_focus]
     if action == "back" or (action == "confirm" and focus.get_focused() is not None):
         return False
-    buttons = [f for f in focus.focus_list if f.x is not None and f.widget.style.keyboard_focus]
+    if _finishes_on_enter(active_input()) and (
+            action == "hide_ui" or (action == "history" and buttons)):
+        for kind in (pygame.KEYDOWN, pygame.KEYUP):
+            pygame.event.post(pygame.event.Event(kind, key=pygame.K_RETURN, mod=0, scancode=40,
+                                                 unicode="\r", repeat=False))
+        return True
+    if action == "history":
+        return False   # not the dead-end class: Y still opens history
     if action == "confirm" and not buttons and _finishes_on_enter(active_input()):
         for kind in (pygame.KEYDOWN, pygame.KEYUP):
             pygame.event.post(pygame.event.Event(kind, key=pygame.K_RETURN, mod=0, scancode=40,

@@ -165,6 +165,8 @@ def step():
             if kind != REPEAT:
                 _post_mouse_button(kind == DOWN)
         elif action in NAMED and kind == DOWN:
+            if action == "history" and rsl_keyboard.text_field_press("history"):
+                continue
             renpy.exports.queue_event(NAMED[action])
 
     if moved:
