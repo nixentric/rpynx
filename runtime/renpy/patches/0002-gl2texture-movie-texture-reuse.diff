@@ -1,0 +1,152 @@
+--- a/renpy/gl2/gl2texture.pyx
++++ b/renpy/gl2/gl2texture.pyx
+@@ -56,6 +56,18 @@
+ cdef GLenum TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
+ cdef GLenum MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF
+ 
++# Set when ready_one_texture first meets a queue member that is not a
++# GLTexture, so the texture-push step reports it once instead of raising
++# into the running script on every frame.
++_no_surface_warned = False
++
++# How many textures one ready_one_texture call may upload before handing
++# the frame back. The render loop calls it once per frame; processing
++# exactly one throttled movie-frame uploads to the frame rate (a 16-24 fps
++# decode displaying ~10 fps on GLES drivers) and made scene image loads
++# warm in one texture at a time.
++_ready_budget = 4
++
+ ################################################################################
+ 
+ cdef class TextureLoader:
+@@ -238,18 +250,48 @@
+     def ready_one_texture(self):
+         """
+         Called by GL2Draw to implement ready_one_texture.
++
++        Processes up to _ready_budget textures per call, then returns.
+         """
+ 
++        cdef GLTexture tex
++        cdef int processed = 0
++
+         while True:
+ 
+             try:
+-                tex = self.texture_load_queue.pop()
++                obj = self.texture_load_queue.pop()
+             except KeyError:
+                 return False
+ 
++            try:
++                tex = <GLTexture?> obj
++            except TypeError:
++                # The queue is only fed by GLTexture.from_surface, so this
++                # should not happen - but the texture-push step must never
++                # raise into the running script. Report once, then skip.
++                global _no_surface_warned
++                if not _no_surface_warned:
++                    _no_surface_warned = True
++                    print("renpy gl2: skipping a non-GLTexture entry in the texture queue: %s" % (type(obj).__name__,), flush=True)
++                continue
++
+             if not tex.loaded:
+                 tex.load()
+-                return True
++                processed += 1
++
++            # .surface is a non-public cdef field (invisible to Python
++            # attribute lookups), so it is read here through the typed
++            # variable. A frame's surface registered by from_surface is
++            # uploaded in place, over the GL texture the display already
++            # samples, without allocating a new texture name.
++            elif tex.surface is not None:
++                tex.load_pending_update()
++                processed += 1
++
++            if processed < _ready_budget:
++                continue
++            return True
+ 
+         return False
+ 
+@@ -523,6 +565,79 @@
+         self.loaded = True
+         self.surface = None
+ 
++    def load_pending_update(GLTexture self):
++        """
++        Re-uploads the frame surface registered into this texture, in place.
++
++        Runs from the texture-push step (ready_one_texture) - the same safe
++        point load_gltexture runs at, never while the scene render is mid
++        traversal. The regular load path creates and destroys GL textures per
++        frame, and GL drivers that recycle deleted texture names late (the
++        Switch's) then sample stale contents from a recycled name - video
++        playback flickering between the current frame and a stale one - and
++        accumulate VRAM until the application is killed. Reusing the texture
++        avoids both.
++        """
++
++        cdef SDL_Surface *s
++        cdef GLuint tex
++        cdef GLuint pixel_buffer
++        cdef Program program
++
++        if not self.loaded or self.surface is None:
++            return
++
++        draw = self.loader.draw
++
++        s = PySurface_AsSurface(self.surface)
++
++        # The temporary for the premultiply pass, as in load_gltexture.
++        glGenTextures(1, &tex)
++
++        draw.change_fbo(draw.fbo)
++
++        glActiveTexture(GL_TEXTURE0)
++        glBindTexture(GL_TEXTURE_2D, tex)
++
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
++
++        if not renpy.emscripten and not draw.angle:
++
++            glGenBuffers(1, &pixel_buffer)
++            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pixel_buffer)
++            glBufferData(GL_PIXEL_UNPACK_BUFFER, s.h * s.pitch, s.pixels, GL_STATIC_DRAW)
++            glPixelStorei(GL_UNPACK_ROW_LENGTH, s.pitch // 4)
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, self.width, self.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, <void *> 0)
++            glDeleteBuffers(1, &pixel_buffer)
++
++        else:
++            glPixelStorei(GL_UNPACK_ROW_LENGTH, s.pitch // 4)
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, self.width, self.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, s.pixels)
++
++        mesh = Mesh2.texture_rectangle(-1.0, -1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0)
++
++        glViewport(0, 0, self.width, self.height)
++
++        glEnable(GL_BLEND)
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ZERO, GL_ONE, GL_ZERO)
++
++        program = self.loader.ftl_program
++        program.draw_ftl(tex, mesh)
++
++        # Copy the premultiplied result over the persistent texture, in place.
++        draw.change_fbo(draw.fbo)
++        glBindTexture(GL_TEXTURE_2D, self.number)
++        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, self.width, self.height)
++
++        self.mipmap_texture(self.number, self.width, self.height, self.properties)
++
++        glDeleteTextures(1, &tex)
++
++        self.surface = None
++
+     def load_gltexture_premultiplied(GLTexture self):
+         """
+         Loads this texture. When it's loaded, generation and number are set,

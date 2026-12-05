@@ -1,0 +1,51 @@
+--- a/renpy/display/video.py
++++ b/renpy/display/video.py
+@@ -153,8 +153,23 @@
+     return fullscreen
+ 
+ 
++# Textures reused across frames, per movie channel. The frame surface is
++# registered onto the same texture object every frame, and the loader's
++# texture-push step (renpy.display.gl2.gl2texture.TextureLoader.ready_one_texture,
++# called by renpy.display.core outside the render traversal) uploads it in
++# place, so no texture is created or deleted per frame. On GL drivers that
++# recycle deleted texture names late (the Switch's) the per-frame churn makes
++# the display sample stale contents from a recycled name - video playback
++# flickering between the current frame and a stale one - and accumulates VRAM
++# until the application is killed. Reusing the texture avoids both.
++movie_textures = { }
++
+ def get_movie_texture(channel, mask_channel=None, side_mask=False, mipmap=None):
++    global movie_textures
++
+     if not renpy.audio.music.get_playing(channel):
++        if channel in movie_textures:
++            del movie_textures[channel]
+         return None, False
+ 
+     if mipmap is None:
+@@ -193,7 +208,24 @@
+ 
+     if surf is not None:
+         renpy.display.render.mutated_surface(surf)
++
++        if not renpy.emscripten:
++            # Register the frame onto the per-channel texture. The loader's
++            # texture-push step uploads it in place into the same GL texture
++            # during its safe window, so no texture is created or deleted per
++            # frame and the display always samples a live texture object.
++            # Doing the upload here instead would run it while the scene render
++            # is mid traversal and stomp the framebuffer and GL state it is
++            # compositing with.
++            t = movie_textures.get(channel)
++
++            if t is not None and t.get_size() == surf.get_size():
++                t.from_surface(surf, {"mipmap": mipmap})
++                texture[channel] = t
++                return t, True
++
+         tex = renpy.display.draw.load_texture(surf, True, {"mipmap": mipmap})
++        movie_textures[channel] = tex
+         texture[channel] = tex
+         new = True
+     else:
