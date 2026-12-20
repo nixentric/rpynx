@@ -138,7 +138,7 @@ static bool load_cover_source(int i, char *label, size_t label_len)
     }
 
     if (rsl_extract_game_cover_raw(gdir, &src_rgb, &src_w, &src_h)) {
-        snprintf(label, label_len, "%s", rsl_ui_tr("游戏原图"));
+        snprintf(label, label_len, "%s", rsl_ui_tr("Game Art"));
         return true;
     }
 
@@ -153,18 +153,18 @@ static bool load_cover_source(int i, char *label, size_t label_len)
 void open_picture(int i)
 {
     if (g.info[i].is_zip) {
-        status(ST_INFO, rsl_ui_tr("请先解压此游戏后再设置封面或手柄。"));
+        status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
         return;
     }
     close_picture();
     if (!load_cover_source(i, g.pic_label, sizeof g.pic_label)) {
-        status(ST_INFO, rsl_ui_tr("未找到此游戏的封面图片（请在游戏目录放置 cover.jpg/png/webp/bmp）。"));
+        status(ST_INFO, rsl_ui_tr("No cover art found (place cover.jpg/png/webp/bmp in the game folder)."));
         return;
     }
     g.shot = malloc((size_t)VIEW_W * VIEW_H * 4u);
     if (!g.shot) {
         close_picture();
-        status(ST_BAD, rsl_ui_tr("内存不足，无法加载封面。"));
+        status(ST_BAD, rsl_ui_tr("Out of memory loading cover art."));
         return;
     }
     float sx = (float)FRAME_W / (float)src_w;
@@ -210,7 +210,7 @@ static bool save_cropped_bmp(int i, char *err, size_t errlen)
 {
     uint32_t *px = malloc((size_t)COVER_OUT_W * COVER_OUT_H * 4u);
     if (!px) {
-        snprintf(err, errlen, rsl_ui_tr("内存不足"));
+        snprintf(err, errlen, rsl_ui_tr("not enough memory"));
         return false;
     }
 
@@ -271,13 +271,13 @@ static bool name_in_manifest(int i, char *err, size_t errlen)
         free(text);
         if (!cJSON_IsObject(j)) {
             cJSON_Delete(j);
-            snprintf(err, errlen, "manifest.json 无法读取");
+            snprintf(err, errlen, "manifest.json is unreadable");
             return false;
         }
     } else {
         j = cJSON_CreateObject();
         if (!j) {
-            snprintf(err, errlen, rsl_ui_tr("内存不足"));
+            snprintf(err, errlen, rsl_ui_tr("not enough memory"));
             return false;
         }
         cJSON_AddStringToObject(j, "format", "renpy-switch-loader/manifest");
@@ -301,7 +301,7 @@ static bool name_in_manifest(int i, char *err, size_t errlen)
     char *out = cJSON_Print(j);
     bool ok = out && rsl_write_atomic(path, out, strlen(out), err, errlen);
     if (!out)
-        snprintf(err, errlen, rsl_ui_tr("内存不足"));
+        snprintf(err, errlen, rsl_ui_tr("not enough memory"));
     free(out);
     cJSON_Delete(j);
     return ok;
@@ -312,7 +312,7 @@ static void use_picture(void)
     int i = g.game;
     char err[128] = "";
     if (!save_cropped_bmp(i, err, sizeof err) || !name_in_manifest(i, err, sizeof err)) {
-        status(ST_BAD, rsl_ui_tr("图片未保存：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Picture not saved: %s"), err);
         return;
     }
     read_manifest(g.games[i], &g.info[i]);
@@ -321,7 +321,7 @@ static void use_picture(void)
     strcpy(g.info[i].cover, path);
     ui_art_changed(i);
     back_to_details();
-    status(ST_OK, rsl_ui_tr("已为 %s 保存封面。"), title(i));
+    status(ST_OK, rsl_ui_tr("Cover saved for %s."), title(i));
 }
 
 void picture_action(rsl_action a)

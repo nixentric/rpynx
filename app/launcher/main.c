@@ -23,7 +23,6 @@
 #include "launcher.h"
 #include "log.h"
 #include "procinfo.h"
-#include "rsl_locale.h"
 #include "ui.h"
 
 #define FRAME_MS     16       /* input poll; nothing is drawn unless something changed */
@@ -68,11 +67,11 @@ static const char *applet_type_str(void)
     switch (appletGetAppletType()) {
     case AppletType_Application:
     case AppletType_SystemApplication:
-        return rsl_ui_tr("应用程序（完整内存）");
+        return rsl_ui_tr("Application (full memory)");
     case AppletType_LibraryApplet:
-        return rsl_ui_tr("库小程序（有限内存）");
+        return rsl_ui_tr("Library applet (limited memory)");
     default:
-        return rsl_ui_tr("其他小程序");
+        return rsl_ui_tr("Other applet");
     }
 }
 
@@ -84,7 +83,7 @@ static bool full_memory(void)
 
 static const char *mode_str(void)
 {
-    return appletGetOperationMode() == AppletOperationMode_Console ? rsl_ui_tr("底座") : rsl_ui_tr("掌机");
+    return appletGetOperationMode() == AppletOperationMode_Console ? rsl_ui_tr("Docked") : rsl_ui_tr("Handheld");
 }
 
 static void on_applet(AppletHookType hook, void *param)
@@ -236,8 +235,6 @@ int main(int argc, char **argv)
     }
 
     stats.start = armGetSystemTick();
-    const char *language = rsl_system_language();
-    rsl_ui_language(language);
     /* argv[0] is our own path when started from the Homebrew Menu. */
     snprintf(m.self_path, sizeof m.self_path, "%s",
              argc > 0 && strncmp(argv[0], "sdmc:/", 6) == 0 ? argv[0] : ROOT "/renpy-loader.nro");
@@ -293,7 +290,7 @@ int main(int argc, char **argv)
             go(SCR_DETAIL);
             launch(idx);
         } else {
-            status(ST_BAD, "未找到游戏：%s", launch_arg);
+            status(ST_BAD, "Game not found: %s", launch_arg);
         }
     }
 
@@ -313,9 +310,6 @@ int main(int argc, char **argv)
     uint32_t d_disp = stage_ms();
     PlFontData text = { 0 }, icons = { 0 };
     bool have_text = R_SUCCEEDED(plGetSharedFontByType(&text, PlSharedFontType_Standard));
-    PlSharedFontType cjk_type = strcmp(language, "zh-Hant") == 0
-        ? PlSharedFontType_ChineseTraditional : PlSharedFontType_ChineseSimplified;
-    bool have_cjk = R_SUCCEEDED(plGetSharedFontByType(&cjk, cjk_type));
     bool have_icons = R_SUCCEEDED(plGetSharedFontByType(&icons, PlSharedFontType_NintendoExt));
     if (!m.quit)
         ui_init(have_text ? text.address : NULL, text.size, have_icons ? icons.address : NULL, icons.size);

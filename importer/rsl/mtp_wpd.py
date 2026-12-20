@@ -41,7 +41,7 @@ def _dll():
         except OSError:
             continue
     else:
-        raise Refused(tr("缺少 Windows MTP 适配器。请使用完整的导入器安装包。"))
+        raise Refused(tr("The Windows MTP adapter is missing. Use the complete importer package."))
     pointer = ctypes.POINTER
     functions = {
         "abi_version": [], "enumerate": [pointer(DeviceInfo), U32, pointer(U32)],
@@ -62,19 +62,19 @@ def _dll():
             return dll
     except AttributeError:
         pass
-    raise Refused(tr("Windows MTP 适配器的版本与此导入器不兼容。"))
+    raise Refused(tr("The Windows MTP adapter version is incompatible with this importer."))
 
 
 def _check(dll, handle, result):
     if result == 0:
         return
     if result == -3:
-        raise FileNotFoundError(tr("找不到 MTP 对象或设备。"))
+        raise FileNotFoundError(tr("The MTP object or device was not found."))
     if result == -5:
-        raise FileExistsError(tr("MTP 目标已存在。"))
+        raise FileExistsError(tr("The MTP destination already exists."))
     message = ctypes.create_string_buffer(1024)
     dll.rpynx_mtp_last_error(handle, message, len(message))
-    raise OSError(tr("Windows MTP 错误 %d：%s") % (result, message.value.decode("utf-8", "replace")))
+    raise OSError(tr("Windows MTP error %d: %s") % (result, message.value.decode("utf-8", "replace")))
 
 
 def _items(dll, handle, function, structure, *args):
@@ -83,7 +83,7 @@ def _items(dll, handle, function, structure, *args):
     if result != -14:
         _check(dll, handle, result)
     if count.value > 1000000:
-        raise OSError(tr("MTP 列表过大。"))
+        raise OSError(tr("The MTP list is too large."))
     if not count.value:
         return []
     items = (structure * count.value)()
@@ -106,13 +106,13 @@ class Device:
         self.handle = U64()
         found = next((entry for entry in _device_info(self.dll) if entry.device_id.decode("utf-8") == key), None)
         if found is None:
-            raise FileNotFoundError(tr("找不到 rpynx USB 设备。"))
+            raise FileNotFoundError(tr("No rpynx USB device found."))
         _check(self.dll, 0, self.dll.rpynx_mtp_open(found.index, ctypes.byref(self.handle)))
         try:
             actual = ctypes.create_string_buffer(512)
             self._call("device_path", actual, len(actual))
             if actual.value.decode("utf-8") != key:
-                raise OSError(tr("USB 设备已更换，请重新扫描。"))
+                raise OSError(tr("The USB device changed. Scan again."))
         except BaseException:
             self.close()
             raise

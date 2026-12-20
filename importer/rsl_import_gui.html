@@ -251,28 +251,28 @@ td .chip { margin-top: 0; }
     <label><input type="checkbox" id="decompile"> Decompile: rebuild the .rpy of .rpyc that have none, then recompile (Ren'Py 7)</label>
     <div class="choice">
       <label><input type="radio" name="decompiler" value="unrpyc" checked>
-        <span><b>unrpyc</b>（默认）
-        <span>优点：历史悠久的 Ren'Py 反编译器；无法读取的脚本会被指出，其余脚本仍会被反编译；打包程序已内置。</span>
-        <span class="why">缺点：从源码运行导入器时不在 pip 上，需先运行一次 third_party/unrpyc/fetch.sh；面向 Ren'Py 8 设计，可读取 7 和 6.18 或更新的版本。</span></span></label>
+        <span><b>unrpyc</b> (default)
+        <span>Pros: the long-standing Ren'Py decompiler; scripts it cannot read are pointed out and the rest are still decompiled; embedded in the packaged program.</span>
+        <span class="why">Cons: not on pip when running the importer from source, so run third_party/unrpyc/fetch.sh once; designed for Ren'Py 8, it reads 7 and 6.18 or newer.</span></span></label>
       <label><input type="radio" name="decompiler" value="rpycdec">
         <span><b>rpycdec</b>
-        <span>优点：已通过重新编译其输出，在 Ren'Py 7.6.3 和 8.x 上测试；打包程序已内置。</span>
-        <span class="why">缺点：从源码运行导入器时需先 pip install rpycdec（Python 3.10+，不能用 macOS 自带的 python3）；遇到第一个无法读取的脚本就会停止，因此一个损坏的文件会阻止整个游戏。</span></span></label>
+        <span>Pros: tested on Ren'Py 7.6.3 and 8.x by recompiling its output; embedded in the packaged program.</span>
+        <span class="why">Cons: running the importer from source needs pip install rpycdec first (Python 3.10+, not the python3 that ships with macOS); it stops at the first unreadable script, so one broken file blocks the whole game.</span></span></label>
     </div>
   <div class="alert" id="hint-decompile" hidden>
     <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
     <div><b>Suggested for this game</b><div class="why"></div></div>
     <button data-enable="decompile">Turn on</button>
   </div>
-    <label><input type="checkbox" id="unrpa"> 解开 .rpa 压缩包：脚本在压缩包内的游戏（如 Steam 版 DDLC）借此可反编译；导出不再含 .rpa</label>
+    <label><input type="checkbox" id="unrpa"> Extract .rpa archives: lets a game whose scripts are inside archives (such as Steam's DDLC) be decompiled; the export holds no .rpa</label>
   <div class="alert" id="hint-unrpa" hidden>
     <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
-    <div><b>建议用于此游戏</b><div class="why"></div></div>
-    <button data-enable="unrpa">开启</button>
+    <div><b>Suggested for this game</b><div class="why"></div></div>
+    <button data-enable="unrpa">Turn on</button>
   </div>
-    <label><input type="checkbox" id="precompile"> 在 Windows 上预编译脚本（首次自动下载约 155 MiB）</label>
-    <p class="muted small">只对信任的游戏开启：预编译会以你的权限运行游戏初始化代码，暂存副本不是沙箱。</p>
-    <label class="field">游戏 ID <input type="text" id="game-id" placeholder="留空：由标题生成"></label>
+    <label><input type="checkbox" id="precompile"> Precompile scripts on Windows (the first time downloads about 155 MiB)</label>
+    <p class="muted small">Turn on only for games you trust: precompiling runs the game's init code with your permissions, and the staged copy is not a sandbox.</p>
+    <label class="field">Game ID <input type="text" id="game-id" placeholder="Leave empty: made from the title"></label>
     <div class="sep"></div>
     <div class="row"><span class="muted small">Tools</span><span id="tools"></span>
       <button data-pick="tools">Tools folder…</button></div>
@@ -319,9 +319,9 @@ td .chip { margin-top: 0; }
     <div class="status" id="ftp-status"></div>
   </div>
   <div class="card">
-    <h3>通过 USB 连接 Switch（MTP）</h3>
-    <div class="muted small">用 USB 数据线连接 Switch，在加载器的 + 菜单中打开 USB 传输。</div>
-    <div class="row" style="margin-top:12px"><button id="mtp-scan">查找 USB 设备</button><span class="row" id="mtp-found"></span></div>
+    <h3>Connect to the Switch over USB (MTP)</h3>
+    <div class="muted small">Connect the Switch with a USB cable and open USB transfer in the loader's + menu.</div>
+    <div class="row" style="margin-top:12px"><button id="mtp-scan">Find USB devices</button><span class="row" id="mtp-found"></span></div>
     <div class="status" id="mtp-status"></div>
   </div>
 </section>
@@ -331,33 +331,14 @@ td .chip { margin-top: 0; }
 "use strict";
 if (/Mac/.test(navigator.platform)) document.documentElement.classList.add("mac");
 const $ = id => document.getElementById(id);
-const catalog = /* RSL_TRANSLATIONS */ null;
-const tr = (value, values) => {
-  const text = catalog?.messages[value] ?? value;
-  return values ? text.replace(/\{([a-z]+)\}/g, (_, name) => values[name]) : text;
-};
-if (catalog) {
-  document.documentElement.lang = catalog.language;
-  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.parentElement.closest("script, style")) continue;
-    const key = node.nodeValue.trim().replace(/\s+/g, " ");
-    const translated = tr(key);
-    if (translated !== key) node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), translated);
-  }
-  for (const element of document.querySelectorAll("[title], [placeholder], [aria-label]")) {
-    for (const attr of ["title", "placeholder", "aria-label"]) {
-      if (element.hasAttribute(attr)) element.setAttribute(attr, tr(element.getAttribute(attr)));
-    }
-  }
-}
+const tr = (value, values) =>
+  values ? value.replace(/\{([a-z]+)\}/g, (_, name) => values[name]) : value;
 const state = {sd: null, sdName: null, source: null, analyzed: null, busy: null, cancelling: false, selected: null, art: {}};
 let api = null;
 
 async function call(name, ...args) {
   try { return await api[name](...args); }
-  catch (e) { return {error: tr("意外错误，请报告此问题：") + (e && e.message || e)}; }
+  catch (e) { return {error: tr("Unexpected error, please report this: ") + (e && e.message || e)}; }
 }
 
 function say(text, error, id = "status") {
@@ -378,10 +359,10 @@ function show(view) {
 // rsl_import writes only "experimental" or "unsupported"; Review is experimental with
 // warnings or Switch performance issues worth reading first.
 function chip(m) {
-  return chipOf(...(!m ? ["none", tr("无清单")]
-    : m.status === "unsupported" ? ["bad", tr("不支持")]
-    : (m.warnings || []).length || ((m.performance || {}).issues || []).length ? ["warn", tr("需检查")]
-    : ["ok", tr("实验性")]));
+  return chipOf(...(!m ? ["none", tr("No manifest")]
+    : m.status === "unsupported" ? ["bad", tr("Unsupported")]
+    : (m.warnings || []).length || ((m.performance || {}).issues || []).length ? ["warn", tr("Needs review")]
+    : ["ok", tr("Experimental")]));
 }
 
 function chipOf(cls, text) {
@@ -413,15 +394,15 @@ async function refreshLibrary() {
   $("detail").hidden = true;
   say("", false, "lib-status");
   $("lib-empty").hidden = !!state.sd;
-  if (!state.sd) { $("lib-sub").textContent = tr("未选择目标"); return; }
-  if (isRemote(state.sd)) $("lib-sub").textContent = tr("正在从 Switch 读取游戏库…");
+  if (!state.sd) { $("lib-sub").textContent = tr("No target selected"); return; }
+  if (isRemote(state.sd)) $("lib-sub").textContent = tr("Reading the library from the Switch…");
   const gen = state.libGen = (state.libGen || 0) + 1;
   const r = await call("library", state.sd);
   if (gen !== state.libGen) return;   // a newer refresh started while this one waited on the Switch
   if (r.error) { $("lib-sub").textContent = ""; say(r.error, true, "lib-status"); return; }
   const n = r.games.length;
   const rootLabel = isMtp(state.sd) ? formatTarget(state.sd, state.sdName) : r.root;
-  $("lib-sub").textContent = rootLabel + " · " + (n === 1 ? tr("1 个游戏") : n + tr(" 个游戏"));
+  $("lib-sub").textContent = rootLabel + " · " + (n === 1 ? tr("1 game") : n + tr(" games"));
   for (const g of r.games) {
     const card = document.createElement("div");
     card.className = "game";
@@ -474,22 +455,22 @@ async function changeArt(key, inLibrary) {
   const game = state.selected, where = inLibrary ? "lib-status" : "status";
   state.busy = "art";
   updateButtons();
-  say(inLibrary && isRemote(state.sd) ? tr("正在生成图片并发送到 Switch…") : tr("正在生成图片…"),
+  say(inLibrary && isRemote(state.sd) ? tr("Generating the picture and sending it to the Switch…") : tr("Generating the picture…"),
       false, where);
   const r = inLibrary ? await call("set_art", state.sd, game.id, key, image) : await call("choose_art", key, image);
   state.busy = null;
   updateButtons();
   if (r.error) { say(r.error, true, where); return; }
-  const what = key === "cover" ? tr("封面") : tr("背景");
+  const what = key === "cover" ? tr("Cover") : tr("background");
   if (inLibrary) {
     state.art[game.id] = r;
     showPics($("d-pics"), r);
     if (r.cover) game.img.src = r.cover;
-    say(tr("{what}（{name}）已更改；加载器将在下次启动时显示。", {what, name: game.name}), false, where);
+    say(tr("{what} for {name} changed; the loader shows it on its next launch.", {what, name: game.name}), false, where);
   } else {
     showPics($("r-pics"), r.art);
     $("r-report").textContent = r.report;
-    say(tr("已选择{what}；导出时将写入。", {what}), false, where);
+    say(tr("{what} chosen; it is written on export.", {what}), false, where);
   }
 }
 
@@ -511,7 +492,7 @@ async function showTools() {
     const span = document.createElement("span");
     span.className = "tool" + (found ? "" : " missing");
     span.textContent = name;
-    span.title = found ? tr("已找到") : tr("未找到");
+    span.title = found ? tr("Found") : tr("Not found");
     box.append(span);
   }
 }
@@ -530,7 +511,7 @@ function updateButtons() {
 }
 
 function invalidate() {
-  if (state.source) say(tr("选好选项后，点击分析。"));
+  if (state.source) say(tr("Choose the options, then click Analyse."));
   state.analyzed = null;
   $("result").hidden = true;
   showHints({});
@@ -569,7 +550,7 @@ async function analyze() {
   state.busy = "analyze";
   $("result").hidden = true;
   updateButtons();
-  say(precompile ? tr("正在分析并预编译…首次需要下载 Ren’Py SDK。") : tr("正在分析…解压压缩包和检查视频可能需要一些时间。"));
+  say(precompile ? tr("Analysing and precompiling…the first time downloads the Ren’Py SDK.") : tr("Analysing…unpacking archives and checking videos can take a while."));
   $("bar").removeAttribute("value");
   const decompiler = $("decompile").checked ? document.querySelector("[name=decompiler]:checked").value : "";
   const r = await call("analyze", state.source, $("optimize").checked, $("recompile").checked, $("game-id").value,
@@ -583,9 +564,9 @@ async function analyze() {
     const suggested = m.suggested_options || {};
     showResult(m, r.report, r.art);
     showHints(suggested);
-    const hint = Object.keys(suggested).length ? tr(" 建议的选项已在上方标出。") : "";
-    if (m.status === "unsupported") say(tr("此游戏无法按原样导出：") + m.reasons[0] + hint, true);
-    else say((state.sd ? tr("已就绪，可以导出。") : tr("已就绪。请选择目标，然后导出。")) + hint);
+    const hint = Object.keys(suggested).length ? tr(" Suggested options are marked above.") : "";
+    if (m.status === "unsupported") say(tr("This game cannot be exported as it is: ") + m.reasons[0] + hint, true);
+    else say((state.sd ? tr("Ready to export.") : tr("Ready. Choose a target, then export.")) + hint);
   }
   updateButtons();
 }
@@ -594,7 +575,7 @@ async function exportGame() {
   state.busy = "export";
   state.cancelling = false;
   updateButtons();
-  say(isRemote(state.sd) ? tr("正在上传到 Switch…") : tr("正在导出…"));
+  say(isRemote(state.sd) ? tr("Uploading to the Switch…") : tr("Exporting…"));
   const r = await call("export", state.sd, $("replace").checked);
   state.busy = null;
   if (r.error) {
@@ -602,7 +583,7 @@ async function exportGame() {
   } else {
     $("bar").value = $("bar").max;
     showResult(r.manifest, r.report);
-    say(tr("已导出到 ") + r.dest);
+    say(tr("Exported to ") + r.dest);
   }
   updateButtons();
 }
@@ -611,13 +592,13 @@ async function deleteGame() {
   const game = state.selected, saves = $("delete-saves").checked;
   state.busy = "delete";
   updateButtons();
-  say(isRemote(state.sd) ? tr("正在删除…通过 FTP 可能需要一分钟。") : tr("正在删除…"), false, "lib-status");
+  say(isRemote(state.sd) ? tr("Deleting…over FTP this can take a minute.") : tr("Deleting…"), false, "lib-status");
   const r = await call("delete", state.sd, game.id, saves);
   state.busy = null;
   updateButtons();
   if (r.error) { say(r.error, true, "lib-status"); return; }
   await refreshLibrary();
-  say(tr("已删除 {name}。", {name: game.name}) + (saves ? tr(" 其存档也已删除。") : tr(" 其存档已保留。")), false, "lib-status");
+  say(tr("Deleted {name}.", {name: game.name}) + (saves ? tr(" Its saves were deleted too.") : tr(" Its saves were kept.")), false, "lib-status");
 }
 
 async function connectFtp() {
@@ -626,20 +607,20 @@ async function connectFtp() {
   const target = "ftp://" + address;
   state.busy = "connect";
   updateButtons();
-  say(tr("正在连接…"), false, "ftp-status");
+  say(tr("Connecting…"), false, "ftp-status");
   const r = await call("library", target);
   state.busy = null;
   updateButtons();
   if (r.error) { say(r.error, true, "ftp-status"); return; }
   const n = r.games.length;
-  say(tr("已连接：Switch 上有 ") + (n === 1 ? tr("1 个游戏") : n + tr(" 个游戏")) + "。", false, "ftp-status");
+  say(tr("Connected: the Switch has ") + (n === 1 ? tr("1 game") : n + tr(" games")) + "。", false, "ftp-status");
   setSd(target);
 }
 
 // rsl_import.compare's states, in its order.
-const COMPARE = {different: ["warn", tr("不同")], missing: ["none", tr("Switch 上没有")],
-                 only: ["none", tr("仅在 Switch 上")], unknown: ["warn", tr("无法比较")],
-                 unreadable: ["bad", tr("不是游戏")], same: ["ok", tr("相同")]};
+const COMPARE = {different: ["warn", tr("Different")], missing: ["none", tr("Not on the Switch")],
+                 only: ["none", tr("Only on the Switch")], unknown: ["warn", tr("Cannot compare")],
+                 unreadable: ["bad", tr("Not a game")], same: ["ok", tr("Same")]};
 
 async function compareWith(folder) {
   state.compareFolder = folder;
@@ -650,7 +631,7 @@ async function compareWith(folder) {
   $("cmp-folder").textContent = folder;
   $("cmp-table").hidden = true;
   $("cmp-bar").removeAttribute("value");
-  say(tr("正在读取游戏库…"), false, "cmp-status");
+  say(tr("Reading the library…"), false, "cmp-status");
   $("compare").scrollIntoView({block: "nearest"});
   const r = await call("compare", folder, state.sd);
   state.busy = null;
@@ -676,14 +657,14 @@ async function compareWith(folder) {
   $("cmp-table").hidden = !rows.length;
   $("cmp-bar").value = $("cmp-bar").max;
   say(Object.keys(COMPARE).filter(k => counts[k]).map(k => `${counts[k]} ${COMPARE[k][1]}`).join(" · ")
-      || tr("文件夹和游戏库中没有游戏。"), false, "cmp-status");
+      || tr("No games in the folder or the library."), false, "cmp-status");
 }
 
 // Called from Python.
 window.compareProgress = (done, total, name) => {
   $("cmp-bar").max = Math.max(total, 1);
   $("cmp-bar").value = done;
-  if (name && !state.cancelling) say(tr("正在检查第 {item} / {total} 个：{name}", {item: done + 1, total, name}), false, "cmp-status");
+  if (name && !state.cancelling) say(tr("Checking item {item} of {total}: {name}", {item: done + 1, total, name}), false, "cmp-status");
 };
 
 // Called from Python. Over FTP, done also counts the part of the current file sent.
@@ -692,9 +673,9 @@ window.progress = (done, total, rel, note) => {
   $("bar").value = done;
   if (state.cancelling) return;
   const file = Math.floor(done) + 1, part = done % 1 ? ` (${Math.floor(done % 1 * 100)}%)` : "";
-  if (note) say(tr("{note}：{name}（第 {file} / {total} 个文件；可能需要数分钟）", {note, name: rel, file, total}));
-  else if (rel) say(tr(isRemote(state.sd) ? "正在上传第 {file} / {total} 个{part}：{name}" :
-                                           "正在复制第 {file} / {total} 个{part}：{name}", {name: rel, file, total, part}));
+  if (note) say(tr("{note}: {name} (file {file} of {total}; this may take minutes)", {note, name: rel, file, total}));
+  else if (rel) say(tr(isRemote(state.sd) ? "Uploading file {file} of {total}{part}: {name}" :
+                                           "Copying file {file} of {total}{part}: {name}", {name: rel, file, total, part}));
 };
 window.dropped = path => {
   if (state.busy) return;
@@ -740,17 +721,17 @@ $("ftp-connect").onclick = connectFtp;
 $("mtp-scan").onclick = async () => {
   state.busy = "connect";
   updateButtons();
-  say(tr("正在查找 USB 设备…"), false, "mtp-status");
+  say(tr("Finding USB devices…"), false, "mtp-status");
   $("mtp-found").replaceChildren();
   const devices = await call("mtp_devices");
   state.busy = null;
   updateButtons();
   if (devices.error) return say(devices.error, true, "mtp-status");
-  if (!devices.length) return say(tr("未找到 rpynx USB 设备。"), false, "mtp-status");
+  if (!devices.length) return say(tr("No rpynx USB device found."), false, "mtp-status");
   if (devices.length === 1) {
     const {name, target} = devices[0];
     setSd(target, name);
-    say(tr("已连接：{name}（USB MTP）", {name}), false, "mtp-status");
+    say(tr("Connected: {name} (USB MTP)", {name}), false, "mtp-status");
     return;
   }
   say("", false, "mtp-status");
@@ -760,7 +741,7 @@ $("mtp-scan").onclick = async () => {
     button.onclick = () => {
       if (!state.busy) {
         setSd(target, name);
-        say(tr("已连接：{name}（USB MTP）", {name}), false, "mtp-status");
+        say(tr("Connected: {name} (USB MTP)", {name}), false, "mtp-status");
       }
     };
     $("mtp-found").append(button);
@@ -774,13 +755,13 @@ $("cmp-again").onclick = () => compareWith(state.compareFolder);
 $("cmp-cancel").onclick = () => {
   state.cancelling = true;
   call("cancel");
-  say(tr("正在取消，将在当前游戏完成后停止…"), false, "cmp-status");
+  say(tr("Cancelling; it stops after the current game finishes…"), false, "cmp-status");
 };
 $("ftp-host").addEventListener("keydown", e => { if (e.key === "Enter") connectFtp(); });
 $("cancel").onclick = () => {
   state.cancelling = true;
   call("cancel");
-  say(isRemote(state.sd) ? tr("正在取消…") : tr("将在当前文件完成后取消…"));
+  say(isRemote(state.sd) ? tr("Cancelling…") : tr("Cancelling after the current file finishes…"));
 };
 const drop = $("drop");
 document.addEventListener("dragover", e => e.preventDefault());   // allows the drop; Python reads the path
@@ -795,7 +776,7 @@ async function start() {
   const found = $("sd-found");
   for (const path of cards.error ? [] : cards) {
     const b = document.createElement("button");
-    b.textContent = tr("使用 ") + path;
+    b.textContent = tr("Use ") + path;
     b.onclick = () => setSd(path);
     found.append(b);
   }

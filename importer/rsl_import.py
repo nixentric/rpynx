@@ -27,35 +27,35 @@ from rsl import DECOMPILERS, ERRORS, export, ID_MAX, load, make_art, make_id, re
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=tr("分析 Ren'Py 游戏并导出，供 Switch 上的 rpynx 运行。"))
-    ap.add_argument("source", nargs="?", help=tr("游戏文件夹、.zip、.7z 或 .rar"))
-    ap.add_argument("--mtp-list", action="store_true", help=tr("列出已连接的 rpynx USB MTP 导出目标"))
-    ap.add_argument("--out", help=tr("导出根目录，如 SD 卡；经 FTP 则为 ftp://主机:端口（加载器的"
-                                  "“经 Wi-Fi 添加游戏”，或 sphaira）；写入 switch/renpy-loader/games/<id>"))
-    ap.add_argument("--id", help=tr("游戏 ID（文件夹名）；默认由标题生成"))
-    ap.add_argument("--replace", action="store_true", help=tr("更新已有的导出（保留存档）"))
+    ap = argparse.ArgumentParser(description=tr("Analyse a Ren'Py game and export it for rpynx on the Switch."))
+    ap.add_argument("source", nargs="?", help=tr("game folder, .zip, .7z or .rar"))
+    ap.add_argument("--mtp-list", action="store_true", help=tr("list connected rpynx USB MTP export targets"))
+    ap.add_argument("--out", help=tr("export root, e.g. the SD card, or ftp://HOST:PORT for the Switch over "
+                                  "FTP (the loader's Add games over Wi-Fi, or sphaira); writes switch/renpy-loader/games/<id>"))
+    ap.add_argument("--id", help=tr("game id (folder name); default from the title"))
+    ap.add_argument("--replace", action="store_true", help=tr("update an existing export (saves are kept)"))
     ap.add_argument("--optimize", action="store_true",
-                    help=tr("将高于 30 fps 的视频重编码为 30 fps（尺寸不变，需要 FFmpeg）"))
+                    help=tr("re-encode videos above 30 fps at 30 fps (same size, needs FFmpeg)"))
     ap.add_argument("--recompile", action="store_true",
-                    help=tr("自带 .rpy 源码的 Python 2 游戏：导出时不带 .rpyc，由 Ren'Py 8 重新编译"))
+                    help=tr("Python 2 game with .rpy sources: export without .rpyc for Ren'Py 8 to recompile"))
     ap.add_argument("--decompile", action="store_true",
-                    help=tr("同 --recompile，并先用 --decompiler 将没有 .rpy 的 .rpyc 重建出 .rpy，"
-                         "反编译器作为独立进程运行"))
+                    help=tr("--recompile, and first rebuild .rpy for .rpyc that have none, with the "
+                         "--decompiler, run as a separate process"))
     ap.add_argument("--decompiler", choices=DECOMPILERS,
-                    help=tr("配合 --decompile：unrpyc（默认；third_party/unrpyc/fetch.sh）或 rpycdec "
-                         "（pip install rpycdec，Python 3.10+）；两者对比见 docs/IMPORTER.md"))
+                    help=tr("with --decompile: unrpyc (default; third_party/unrpyc/fetch.sh) or rpycdec "
+                         "(pip install rpycdec, Python 3.10+); docs/IMPORTER.md compares them"))
     ap.add_argument("--rpycdec-python", metavar="PYTHON",
-                    help=tr("装有 rpycdec 的 Python 3.10+ 解释器；默认为 PATH 上的 rpycdec"))
+                    help=tr("Python 3.10+ interpreter that has rpycdec installed; default: rpycdec on PATH"))
     ap.add_argument("--unrpa", action="store_true",
-                    help=tr("解开游戏的 .rpa 压缩包成散文件（导出到暂存区，源目录不变）：脚本在压缩包内的"
-                         " Python 2 游戏（如 Steam 版 DDLC）借此可反编译并重新编译；导出不再含 .rpa"))
+                    help=tr("extract the game's .rpa archives into loose files (into the export staging area, leaving the source untouched): a "
+                         "Python 2 game whose scripts are inside archives (such as Steam's DDLC) can then be decompiled and recompiled; the export holds no .rpa"))
     ap.add_argument("--precompile", action="store_true",
-                    help=tr("Windows：下载并使用 Ren'Py 8.5.3 在电脑上预编译脚本。会以你的权限运行游戏初始化代码，只对信任的游戏使用。"))
+                    help=tr("Windows: download and use Ren'Py 8.5.3 to precompile scripts on the computer. It runs the game's init code with your permissions; use it only for games you trust."))
     ap.add_argument("--cover", metavar="IMAGE",
-                    help=tr("游戏在加载器中的封面，FFmpeg 能读取的任意图片（2:3 海报比例最合适；"
-                         "其他比例会从中间裁剪）；默认：其菜单立绘的中间部分。"
-                         "--replace 会保留之前选定的封面"))
-    ap.add_argument("--tools", metavar="DIR", help=tr("存放 ffmpeg/ffprobe 或 7z 的文件夹（若不在 PATH 上）"))
+                    help=tr("the game's cover in the loader, any picture FFmpeg reads (a 2:3 poster suits it "
+                         "best; other shapes are cut from the middle); default: the middle of its menu art. "
+                         "--replace keeps a cover chosen before"))
+    ap.add_argument("--tools", metavar="DIR", help=tr("folder with ffmpeg/ffprobe or 7z, if they are not on PATH"))
     a = ap.parse_args(argv)
     if a.mtp_list:
         from rsl.mtp import devices
@@ -64,11 +64,11 @@ def main(argv=None):
             for device in devices():
                 print("%s\t%s" % (device["target"], device["name"]))
         except ERRORS as e:
-            print(tr("错误：%s") % e, file=sys.stderr)
+            print(tr("error: %s") % e, file=sys.stderr)
             return 1
         return 0
     if a.source is None:
-        ap.error(tr("请指定游戏来源，或使用 --mtp-list 列出 USB 设备。"))
+        ap.error(tr("Give a game source, or use --mtp-list to list USB devices."))
     if a.id is not None and make_id(a.id) != a.id:
         ap.error("--id must be lowercase a-z, 0-9 and '-', at most %d chars (try %r)" % (ID_MAX, make_id(a.id)))
     for stream in (sys.stdout, sys.stderr):   # a Windows code page cannot encode every title
@@ -93,10 +93,10 @@ def main(argv=None):
         art = make_art(manifest, gamedir, files, tmp, a.cover, extra=extra)
         print(report(manifest), flush=True)
         if a.out:
-            print(tr("已导出到 %s") % export(manifest, gamedir, files, a.out, a.replace, extra, show, art))
+            print(tr("Exported to %s") % export(manifest, gamedir, files, a.out, a.replace, extra, show, art))
         return 0
     except ERRORS as e:
-        print(tr("错误：%s") % e, file=sys.stderr)
+        print(tr("error: %s") % e, file=sys.stderr)
         return 1
     finally:
         rmtree(tmp)

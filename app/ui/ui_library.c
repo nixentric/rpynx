@@ -5,16 +5,16 @@
 static const hint menu_hints[] = { { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Close" } };
 
 static const hint shortcut_hints[] = {
-    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "选择" }, { RSL_ACT_CONFIRM, -1, "确定" }, { RSL_ACT_BACK, -1, "拒绝" },
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Select" }, { RSL_ACT_CONFIRM, -1, "OK" }, { RSL_ACT_BACK, -1, "Decline" },
 };
 
 static const char *const menu_text[MENU_COUNT][2] = {
-    { "通过 Wi-Fi 添加游戏", "从导入器接收游戏" },
-    { "通过 USB 添加游戏", "使用 MTP 从导入器接收游戏" },
-    { "手柄设置", "按键、摇杆、重复速度" },
-    { "布局", NULL },   /* subtitle: the current settings */
-    { "游戏指南", "按键、完整内存、添加游戏" },
-    { "退出到 Homebrew Menu", "关闭加载器" },
+    { "Add games over Wi-Fi", "Receive games from the importer" },
+    { "Add games over USB", "Receive games from the desktop importer over MTP" },
+    { "Controller settings", "Buttons, sticks, repeat speed" },
+    { "Layout", NULL },   /* subtitle: the current settings */
+    { "How to play", "Buttons, full memory, adding games" },
+    { "Exit to the Homebrew Menu", "Close the loader" },
 };
 
 static int banner(lv_obj_t *s, int y, uint32_t color, const char *text)
@@ -28,7 +28,7 @@ static const char *accent_name(void)
     for (int i = 0; i < ACCENT_PRESETS; i++)
         if (presets[i].rgb == g.accent)
             return presets[i].name;
-    return rsl_ui_tr("自定义");
+    return rsl_ui_tr("Custom");
 }
 
 /* A panel that slides in from the right over s: a title, n entries of a name
@@ -85,7 +85,7 @@ static void build_menu(lv_obj_t *s)
 {
     char sub[80];
     snprintf(sub, sizeof sub, "%s, %s", rsl_ui_tr(layout_name[g.layout]), rsl_ui_tr(accent_name()));
-    side_menu(s, rsl_ui_tr("菜单"), menu_text, MENU_COUNT, MENU_LAYOUT, sub);
+    side_menu(s, rsl_ui_tr("Menu"), menu_text, MENU_COUNT, MENU_LAYOUT, sub);
 }
 
 static void build_grid(lv_obj_t *s, int y)
@@ -114,13 +114,13 @@ static void build_grid(lv_obj_t *s, int y)
 void status_pill(lv_obj_t *parent, const struct game_info *gi)
 {
     if (gi->is_zip)
-        pill(parent, AMBER, rsl_ui_tr("ZIP 待解压"));
+        pill(parent, AMBER, rsl_ui_tr("ZIP (Unpack)"));
     else if (!gi->state[0])
-        pill(parent, DIM, rsl_ui_tr("无清单：手动复制"));
+        pill(parent, DIM, rsl_ui_tr("No manifest: copied by hand"));
     else if (!strcmp(gi->state, "experimental"))
-        pill(parent, AMBER, rsl_ui_tr("实验性"));
+        pill(parent, AMBER, rsl_ui_tr("Experimental"));
     else if (!strcmp(gi->state, "verified"))
-        pill(parent, GREEN, rsl_ui_tr("已验证"));
+        pill(parent, GREEN, rsl_ui_tr("Verified"));
     else
         pill(parent, RED, !strcmp(gi->state, "unsupported") ? "Unsupported" : gi->state);
 }
@@ -143,25 +143,25 @@ void row_info(void)
         snprintf(buf, sizeof buf, "%.1f MB", (double)gi->zip_size / 1e6);
         pill(meta, DIM, buf);
     } else {
-        snprintf(buf, sizeof buf, "Ren'Py %s", gi->renpy[0] ? gi->renpy : rsl_ui_tr("未知"));
+        snprintf(buf, sizeof buf, "Ren'Py %s", gi->renpy[0] ? gi->renpy : rsl_ui_tr("unknown"));
         pill(meta, DIM, buf);
     }
     if (gi->runtime[0]) {
-        snprintf(buf, sizeof buf, "%s %s", gi->runtime, gi->runtime_ok ? rsl_ui_tr("已安装") : rsl_ui_tr("缺失"));
+        snprintf(buf, sizeof buf, "%s %s", gi->runtime, gi->runtime_ok ? rsl_ui_tr("installed") : rsl_ui_tr("missing"));
         pill(meta, gi->runtime_ok ? GREEN : RED, buf);
     }
     const char *note = NULL;
     uint32_t color = AMBER;
     if (gi->is_zip) {
-        note = rsl_ui_tr("首次运行将自动解压、处理中文路径并识别版本（完成后自动清理原压缩包）。");
+        note = rsl_ui_tr("Unpacks on first launch, packs non-ASCII paths, and detects Ren'Py version (removes .zip when done).");
         color = DIM;
     } else if (!g.game_ok[i] || gi->problem[0]) {
-        snprintf(buf, sizeof buf, rsl_ui_tr("无法启动：%s"), g.game_ok[i] ? gi->problem : rsl_ui_tr("内部没有 game/ 文件夹"));
+        snprintf(buf, sizeof buf, rsl_ui_tr("Can't start: %s"), g.game_ok[i] ? gi->problem : rsl_ui_tr("no game/ folder inside"));
         note = buf;
         color = RED;
     } else if (gi->issues) {
-        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("1 条性能问题：详见详情") :
-                 rsl_ui_tr("%d 条性能问题：详见详情"), gi->issues);
+        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("1 performance issue: see details") :
+                 rsl_ui_tr("%d performance issues: see details"), gi->issues);
         note = buf;
     } else if (gi->recompile) {
         note = "Ren'Py 7 game, recompiled for Ren'Py 8. Experimental.";
@@ -196,15 +196,15 @@ static void build_row(lv_obj_t *s, int y, lv_style_t *grow)
 static void build_shortcut_dialog(lv_obj_t *s)
 {
     lv_obj_t *c = dialog_card(s);
-    u.dialog_title = label(c, f_l, AMBER, rsl_ui_tr("创建加载器桌面快捷方式"));
+    u.dialog_title = label(c, f_l, AMBER, rsl_ui_tr("Create Loader HOME Shortcut"));
     u.dialog_body = para(c, f_m, TEXT,
-        rsl_ui_tr("是否为本启动器（rpynx）在 HOME 桌面创建快捷方式？\n\n"
-                  "从桌面直接启动可获得完整内存，无需每次按住 R 键从其他游戏进入。\n\n"
-                  "风险提示：安装自制桌面快捷方式在部分系统或联网正版系统中可能存在 ban 机风险，请仅在离线或虚拟系统环境中使用。"));
+        rsl_ui_tr("Create a HOME Menu shortcut for this loader (rpynx)?\n\nLaunching from "
+                  "HOME gives full memory without holding R over another title.\n\nWarning: Installing "
+                  "custom HOME forwarders may carry a ban risk on certain systems or online stock firmware. Use only offline or on emuMMC."));
     lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
     make_room(row);
-    u.dialog_btn[SC_DECLINE] = button(row, rsl_ui_tr("暂不创建"), 220);
-    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("确定创建"), 220);
+    u.dialog_btn[SC_DECLINE] = button(row, rsl_ui_tr("Decline"), 220);
+    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("Create"), 220);
     u.dialog_n = SC_COUNT;
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(shortcut_hints));
 }
@@ -212,25 +212,25 @@ static void build_shortcut_dialog(lv_obj_t *s)
 void build_library(lv_obj_t *s)
 {
     char buf[32];
-    snprintf(buf, sizeof buf, rsl_ui_tr("%d 个游戏"), g.game_count);
+    snprintf(buf, sizeof buf, rsl_ui_tr("%d games"), g.game_count);
     if (g.layout != LAYOUT_ROW || !g.game_count)
         label(u.head, f_m, DIM, buf);
     pill(u.chips, DIM, g.mode);
     if (!g.full_memory)
-        pill(u.chips, AMBER, rsl_ui_tr("小程序模式：内存有限"));
+        pill(u.chips, AMBER, rsl_ui_tr("Applet mode: limited memory"));
 
     int y = HEADER_H;
     if (!g.sd_ok)
-        y = banner(s, y, RED, rsl_ui_tr("SD 卡文件夹不可写：设置和日志将不会被保存。"));
+        y = banner(s, y, RED, rsl_ui_tr("The SD card folder is not writable: settings and logs will not be saved."));
     if (g.global_load == RSL_LOAD_BACKUP)
-        y = banner(s, y, AMBER, rsl_ui_tr("手柄设置文件已损坏，已加载其备份副本。"));
+        y = banner(s, y, AMBER, rsl_ui_tr("The controller settings file was damaged; its backup copy was loaded."));
 
     if (!g.game_count) {
         lv_obj_t *col = flex(s, LV_FLEX_FLOW_COLUMN, 12);
         lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        label(col, f_l, TEXT, rsl_ui_tr("还没有游戏"));
-        lv_obj_t *t = label(col, f_m, DIM, rsl_ui_tr("从导入器发送游戏：按 + 并选择“通过 Wi-Fi 添加游戏”。\n"
-                                           "或将游戏文件夹或 .zip 压缩包复制到 " GAMES_DIR "/"));
+        label(col, f_l, TEXT, rsl_ui_tr("No games yet"));
+        lv_obj_t *t = label(col, f_m, DIM, rsl_ui_tr("Send a game from the importer: press + and choose Add games over "
+                                           "Wi-Fi.\nOr copy its folder or .zip archive to " GAMES_DIR "/"));
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_line_space(t, 8, 0);
         lv_obj_align(col, LV_ALIGN_CENTER, 0, 0);

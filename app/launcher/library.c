@@ -58,7 +58,7 @@ void save_settings(void)
                      m.help_seen ? "true" : "false",
                      m.shortcut_prompted ? "true" : "false");
     if (!rsl_write_atomic(LOADER_CFG, text, (size_t)n, err, sizeof err))
-        status(ST_BAD, rsl_ui_tr("设置未保存：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Settings not saved: %s"), err);
 }
 
 /* ------------------------------------------------------------------ library */
@@ -210,7 +210,7 @@ void read_manifest(const char *game, struct game_info *gi)
         if (!format || strcmp(format, "renpy-switch-loader/manifest") != 0)
             snprintf(gi->problem, sizeof gi->problem, "manifest.json is unreadable; export the game again.");
         else if (!state || strcmp(state, "unsupported") == 0 || !runtime)
-            snprintf(gi->problem, sizeof gi->problem, rsl_ui_tr("此处无法运行：%.130s"), reason ? reason : "unsupported");
+            snprintf(gi->problem, sizeof gi->problem, rsl_ui_tr("cannot run here: %.130s"), reason ? reason : "unsupported");
         else if (!runtime[0] || strlen(runtime) >= sizeof gi->runtime ||
                  strspn(runtime, "abcdefghijklmnopqrstuvwxyz0123456789.-") != strlen(runtime))
             snprintf(gi->problem, sizeof gi->problem, "bad runtime name in manifest.json.");
@@ -229,7 +229,7 @@ void read_manifest(const char *game, struct game_info *gi)
     strcpy(gi->nro, nro);
     gi->runtime_ok = stat(nro, &st) == 0;
     if (!gi->runtime_ok)
-        snprintf(gi->problem, sizeof gi->problem, rsl_ui_tr("需要运行时 %s；请将其复制到 %.90s"), runtime, nro);
+        snprintf(gi->problem, sizeof gi->problem, rsl_ui_tr("needs runtime %s; copy it to %.90s"), runtime, nro);
 }
 
 #define COVER_AUTO_VER 4
@@ -348,7 +348,7 @@ void scan_games(void)
     rescue_root_zips();
     DIR *d = opendir(GAMES_DIR);
     if (!d) {
-        status(ST_BAD, rsl_ui_tr("无法打开 %s"), GAMES_DIR);
+        status(ST_BAD, rsl_ui_tr("Cannot open %s"), GAMES_DIR);
         return;
     }
     struct dirent *e;
@@ -387,7 +387,7 @@ void scan_games(void)
             gi->is_zip = true;
             gi->zip_size = (uint64_t)st.st_size;
             snprintf(gi->state, sizeof gi->state, "zip");
-            snprintf(gi->runtime, sizeof gi->runtime, "%s", rsl_ui_tr("自动检测"));
+            snprintf(gi->runtime, sizeof gi->runtime, "%s", rsl_ui_tr("Auto-detect"));
             gi->runtime_ok = g.runtime_found;
             int nlen = (int)strlen(e->d_name);
             snprintf(gi->title, sizeof gi->title, "%.*s", ext_zip ? nlen - 4 : nlen, e->d_name);
@@ -413,11 +413,11 @@ static bool chain_load_ex(const char *nro, const char *args, bool return_to_self
     struct stat st;
     char argv[1024];
     if (!envHasNextLoad()) {
-        status(ST_BAD, "无法启动其他程序：请从 Homebrew Menu 启动加载器。");
+        status(ST_BAD, "Cannot start other programs: launch the loader from the Homebrew Menu.");
         return false;
     }
     if (stat(nro, &st) != 0) {
-        status(ST_BAD, rsl_ui_tr("未安装运行时：%s"), nro);
+        status(ST_BAD, rsl_ui_tr("Runtime not installed: %s"), nro);
         return false;
     }
     /* libnx splits on spaces and strips "..." around an argument. */
@@ -427,7 +427,7 @@ static bool chain_load_ex(const char *nro, const char *args, bool return_to_self
         snprintf(argv, sizeof argv, "\"%s\" %s", nro, args);
     Result rc = envSetNextLoad(nro, argv);
     if (R_FAILED(rc)) {
-        status(ST_BAD, "envSetNextLoad 失败：0x%x", (unsigned)rc);
+        status(ST_BAD, "envSetNextLoad failed: 0x%x", (unsigned)rc);
         return false;
     }
     rsl_log("chain-loading: %s", argv);
@@ -490,9 +490,9 @@ void launch(int i)
         return;
     }
     if (!g.game_ok[i]) {
-        status(ST_BAD, rsl_ui_tr("%s 没有 game/ 文件夹；请复制整个游戏文件夹。"), g.games[i]);
+        status(ST_BAD, rsl_ui_tr("%s has no game/ folder; copy the whole game folder."), g.games[i]);
     } else if (strchr(g.games[i], '"')) {
-        status(ST_BAD, rsl_ui_tr("请重命名 %s：文件夹名不能包含引号。"), g.games[i]);
+        status(ST_BAD, rsl_ui_tr("Rename %s: folder names cannot contain quotes."), g.games[i]);
     } else if (!g.full_memory) {
         /* Applet mode (the loader opened from the Album): a Ren'Py game took the
          * whole console down with a fatal error, twice (hardware runs 8 and 26),
@@ -517,7 +517,7 @@ void delete_game(int i)
         return;
     const char *entry = g.games[i];
     if (!entry[0] || !strcmp(entry, ".") || !strcmp(entry, "..") || strchr(entry, '/')) {
-        status(ST_BAD, rsl_ui_tr("删除失败：%s"), "invalid game path");
+        status(ST_BAD, rsl_ui_tr("Delete failed: %s"), "invalid game path");
         return;
     }
     char name[96], path[512], err[256] = "";
@@ -525,7 +525,7 @@ void delete_game(int i)
     snprintf(name, sizeof name, "%s", title(i));
     snprintf(path, sizeof path, GAMES_DIR "/%s", entry);
     if (!rsl_rmtree(path, err, sizeof err)) {
-        status(ST_BAD, rsl_ui_tr("删除失败：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Delete failed: %s"), err);
         return;
     }
     rsl_log("deleted game: %s", path);
@@ -536,9 +536,9 @@ void delete_game(int i)
         m.lib_sel = g.game_count > 0 ? g.game_count - 1 : 0;
     go_library();
     if (is_zip)
-        status(ST_OK, rsl_ui_tr("已删除压缩包：%s。"), name);
+        status(ST_OK, rsl_ui_tr("Deleted archive: %s."), name);
     else
-        status(ST_OK, rsl_ui_tr("已删除：%s（存档已保留）。"), name);
+        status(ST_OK, rsl_ui_tr("Deleted %s (saves kept)."), name);
 }
 
 void create_shortcut(int i)
@@ -546,21 +546,21 @@ void create_shortcut(int i)
     if (i < 0 || i >= g.game_count)
         return;
     if (g.info[i].is_zip) {
-        status(ST_INFO, rsl_ui_tr("请先解压此游戏后再设置封面或手柄。"));
+        status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
         return;
     }
     if (!g.game_ok[i]) {
-        status(ST_BAD, rsl_ui_tr("%s 没有 game/ 文件夹；请复制整个游戏文件夹。"), g.games[i]);
+        status(ST_BAD, rsl_ui_tr("%s has no game/ folder; copy the whole game folder."), g.games[i]);
         return;
     }
     char err[256] = "";
     const char *cover_path = g.info[i].cover[0] ? g.info[i].cover : NULL;
     if (rsl_forwarder_install(m.self_path, g.games[i], title(i), cover_path, err, sizeof err)) {
         rsl_log("shortcut created: %s (%s)", g.games[i], title(i));
-        status(ST_OK, rsl_ui_tr("已创建桌面快捷方式：%s（请按 HOME 查看）"), title(i));
+        status(ST_OK, rsl_ui_tr("Created HOME shortcut: %s (press HOME to view)"), title(i));
     } else {
         rsl_log("shortcut failed: %s: %s", g.games[i], err);
-        status(ST_BAD, rsl_ui_tr("创建快捷方式失败：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Shortcut failed: %s"), err);
     }
 }
 
@@ -569,9 +569,9 @@ void create_self_shortcut(void)
     char err[256] = "";
     if (rsl_forwarder_install(m.self_path, NULL, "rpynx", NULL, err, sizeof err)) {
         rsl_log("self shortcut created: %s", m.self_path);
-        status(ST_OK, rsl_ui_tr("已创建加载器桌面快捷方式（请按 HOME 查看，从桌面启动可获得完整内存）"));
+        status(ST_OK, rsl_ui_tr("Loader HOME shortcut created (press HOME to view; launches with full memory)."));
     } else {
         rsl_log("self shortcut failed: %s", err);
-        status(ST_BAD, rsl_ui_tr("创建加载器快捷方式失败：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Loader shortcut failed: %s"), err);
     }
 }

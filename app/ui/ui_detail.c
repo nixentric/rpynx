@@ -5,8 +5,8 @@
 static const hint dialog_hints[] = { { RSL_ACT_CONFIRM, -1, "OK" }, { RSL_ACT_BACK, -1, "Back" } };
 
 static const hint detail_scroll_hints[] = {
-    { RSL_ACT_HIDE_UI, -1, "删除游戏" }, { RSL_ACT_UP, RSL_ACT_DOWN, "滚动" },
-    { RSL_ACT_CONFIRM, -1, "选择" }, { RSL_ACT_BACK, -1, "返回" },
+    { RSL_ACT_HIDE_UI, -1, "Delete game" }, { RSL_ACT_UP, RSL_ACT_DOWN, "Scroll" },
+    { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" },
 };
 
 static void sync_detail_dialog(int kind)
@@ -15,31 +15,31 @@ static void sync_detail_dialog(int kind)
     char text[512];
     if (kind == DLG_DELETE && i >= 0 && i < g.game_count) {
         const struct game_info *gi = &g.info[i];
-        set_text(u.dialog_title, rsl_ui_tr("删除游戏"));
+        set_text(u.dialog_title, rsl_ui_tr("Delete game"));
         if (gi->is_zip) {
-            snprintf(text, sizeof text, rsl_ui_tr("确定要删除压缩包“%s”吗？\n\n将会从 SD 卡删除 games/%s（%.1f MB）。"),
+            snprintf(text, sizeof text, rsl_ui_tr("Delete archive \"%s\"?\n\nThis will remove games/%s (%.1f MB) from the SD card."),
                      title_of(i), g.games[i], (double)gi->zip_size / 1e6);
         } else {
-            snprintf(text, sizeof text, rsl_ui_tr("确定要删除游戏“%s”吗？\n\n将会从 SD 卡删除 games/%s 文件夹及内部资源；你的存档（saves/）会被保留。"),
+            snprintf(text, sizeof text, rsl_ui_tr("Delete \"%s\"?\n\nThis will remove the games/%s folder and its assets from the SD card. Your saves (saves/) will be kept."),
                      title_of(i), g.games[i]);
         }
         lv_label_set_text(u.dialog_body, text);
-        set_text(u.dialog_btn[DEL_CANCEL], "取消");
+        set_text(u.dialog_btn[DEL_CANCEL], "Cancel");
         lv_obj_set_width(u.dialog_btn[DEL_CANCEL], 180);
         lv_obj_set_hidden(u.dialog_btn[DEL_CANCEL], false);
-        set_text(u.dialog_btn[DEL_CONFIRM], "确认删除");
+        set_text(u.dialog_btn[DEL_CONFIRM], "Delete");
         lv_obj_set_width(u.dialog_btn[DEL_CONFIRM], 200);
         lv_obj_set_style_text_color(u.dialog_btn[DEL_CONFIRM], lv_color_hex(RED), 0);
         lv_obj_set_style_text_color(u.dialog_btn[DEL_CONFIRM], lv_color_hex(TEXT), LV_STATE_FOCUSED);
         u.dialog_n = DEL_COUNT;
     } else {
-        set_text(u.dialog_title, rsl_ui_tr("游戏需要完整内存"));
-        snprintf(text, sizeof text, rsl_ui_tr("加载器是从相册打开的小程序，只有 %llu MiB 内存。Ren'Py 游戏在这种模式下会导致整台主机崩溃，因此这里不会启动。\n\n"
-                 "要游玩：请关闭加载器，然后在从 HOME 菜单打开任意游戏时按住 R 键，加载器将以完整内存启动。"),
+        set_text(u.dialog_title, rsl_ui_tr("Games need full memory"));
+        snprintf(text, sizeof text, rsl_ui_tr("The loader was opened from the Album, as an applet with only %llu MiB of memory. Ren'Py games crash the whole console in this mode, so they do not start here.\n\nTo "
+                 "play: close the loader, then hold R while opening any game from the HOME menu. The loader then starts with full memory."),
                  (unsigned long long)(g.mem_total >> 20));
         lv_label_set_text(u.dialog_body, text);
         lv_obj_set_hidden(u.dialog_btn[DEL_CANCEL], true);
-        set_text(u.dialog_btn[0], "确定");
+        set_text(u.dialog_btn[0], "OK");
         lv_obj_set_width(u.dialog_btn[0], 240);
         lv_obj_set_style_text_color(u.dialog_btn[0], lv_color_hex(TEXT), 0);
         lv_obj_remove_local_style_prop(u.dialog_btn[0], LV_STYLE_TEXT_COLOR, LV_STATE_FOCUSED);
@@ -57,8 +57,8 @@ static void build_dialog(lv_obj_t *s)
     u.dialog_body = para(c, f_m, TEXT, "");
     lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
     make_room(row);
-    u.dialog_btn[DEL_CANCEL] = button(row, rsl_ui_tr("取消"), 180);
-    u.dialog_btn[DEL_CONFIRM] = button(row, rsl_ui_tr("确定"), 240);
+    u.dialog_btn[DEL_CANCEL] = button(row, rsl_ui_tr("Cancel"), 180);
+    u.dialog_btn[DEL_CONFIRM] = button(row, rsl_ui_tr("OK"), 240);
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(dialog_hints));
     sync_detail_dialog(g.dialog_open ? g.dialog_kind : DLG_APPLET);
 }
@@ -110,7 +110,8 @@ void build_detail(lv_obj_t *s)
 {
     int i = g.game;
     const struct game_info *gi = &g.info[i];
-    const char *problem = !g.game_ok[i] ? rsl_ui_tr("此文件夹中没有 game/ 子文件夹。请复制完整的导出游戏文件夹。") : gi->problem;
+    const char *problem = !g.game_ok[i] ? rsl_ui_tr("this folder has no game/ folder inside. Copy the whole "
+                                          "exported game folder.") : gi->problem;
     char buf[300];
 
     lv_obj_t *c = cover(s, i, BIG_COVER_W, BIG_COVER_H, detail_cover(i));
@@ -120,11 +121,11 @@ void build_detail(lv_obj_t *s)
     /* Bottom right, whatever the length of the facts: the buttons, Launch last. */
     lv_obj_t *row = flex(s, LV_FLEX_FLOW_ROW, 12);
     make_room(row);
-    u.items[DETAIL_PICTURE] = button(row, rsl_ui_tr("更换图片"), 132);
-    u.items[DETAIL_CONTROLS] = button(row, rsl_ui_tr("手柄设置"), 132);
-    u.items[DETAIL_SHORTCUT] = button(row, rsl_ui_tr("桌面快捷方式"), 156);
-    u.items[DETAIL_LAUNCH] = play_button(row, gi->is_zip ? rsl_ui_tr("解压游戏") :
-                                         problem[0] ? rsl_ui_tr("无法启动") : rsl_ui_tr("启动"), 186);
+    u.items[DETAIL_PICTURE] = button(row, rsl_ui_tr("Change picture"), 132);
+    u.items[DETAIL_CONTROLS] = button(row, rsl_ui_tr("Controller settings"), 132);
+    u.items[DETAIL_SHORTCUT] = button(row, rsl_ui_tr("Add to HOME"), 156);
+    u.items[DETAIL_LAUNCH] = play_button(row, gi->is_zip ? rsl_ui_tr("Unpack") :
+                                         problem[0] ? rsl_ui_tr("Can't launch") : rsl_ui_tr("Launch"), 186);
     if (!gi->is_zip && problem[0]) {   /* dim even when focused */
         lv_obj_set_style_text_color(u.items[DETAIL_LAUNCH], lv_color_hex(DIM), 0);
         lv_obj_set_style_text_color(u.items[DETAIL_LAUNCH], lv_color_hex(DIM), LV_STATE_FOCUSED);
@@ -151,36 +152,36 @@ void build_detail(lv_obj_t *s)
 
     if (gi->is_zip) {
         snprintf(buf, sizeof buf, "%.1f MB", (double)gi->zip_size / 1e6);
-        label(fact(col, rsl_ui_tr("大小")), f_m, TEXT, buf);
+        label(fact(col, rsl_ui_tr("Size")), f_m, TEXT, buf);
     } else {
         lv_obj_t *v = fact(col, "Ren'Py");
-        label(v, f_m, TEXT, gi->renpy[0] ? gi->renpy : rsl_ui_tr("未知"));
+        label(v, f_m, TEXT, gi->renpy[0] ? gi->renpy : rsl_ui_tr("unknown"));
     }
-    status_pill(fact(col, rsl_ui_tr("状态")), gi);
-    lv_obj_t *v = fact(col, rsl_ui_tr("运行时"));
-    label(v, f_m, TEXT, gi->runtime[0] ? gi->runtime : rsl_ui_tr("无"));
+    status_pill(fact(col, rsl_ui_tr("Status")), gi);
+    lv_obj_t *v = fact(col, rsl_ui_tr("Runtime"));
+    label(v, f_m, TEXT, gi->runtime[0] ? gi->runtime : rsl_ui_tr("none"));
     if (gi->runtime[0])
-        pill(v, gi->runtime_ok ? GREEN : RED, gi->runtime_ok ? rsl_ui_tr("已安装") : rsl_ui_tr("缺失"));
+        pill(v, gi->runtime_ok ? GREEN : RED, gi->runtime_ok ? rsl_ui_tr("installed") : rsl_ui_tr("missing"));
 
     if (gi->is_zip) {
-        note(col, AMBER, rsl_ui_tr("点击“解压游戏”将自动提取游戏文件、打包中文路径资源并识别 Ren'Py 7/8 运行时；成功后会自动清理原 .zip 文件。"));
+        note(col, AMBER, rsl_ui_tr("Select Unpack to extract game files, pack non-ASCII assets, and detect Ren'Py 7/8 runtime. The .zip is removed on success."));
     }
     if (gi->recompile)
-        note(col, AMBER, "Ren'Py 7 游戏，已从 .rpy 源码为 Ren'Py 8 重新编译。实验性。");
+        note(col, AMBER, "Ren'Py 7 game, recompiled from its .rpy sources for Ren'Py 8. Experimental.");
     if (!gi->is_zip && problem[0]) {
-        snprintf(buf, sizeof buf, rsl_ui_tr("无法启动：%s"), problem);
+        snprintf(buf, sizeof buf, rsl_ui_tr("Can't start: %s"), problem);
         note(col, RED, buf);
     }
     if (gi->issues) {
-        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("导入器发现 %d 条性能问题：") :
-                 rsl_ui_tr("导入器发现 %d 条性能问题："), gi->issues);
+        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("%d performance issues found by the importer:") :
+                 rsl_ui_tr("%d performance issues found by the importer:"), gi->issues);
         lv_obj_t *n = note(col, AMBER, buf);
         for (int k = 0; k < gi->issues && k < 3; k++) {
             snprintf(buf, sizeof buf, "-  %s", gi->issue[k]);
             para(n, f_s, DIM, buf);
         }
         if (gi->issues > 3)
-            label(n, f_s, DIM, rsl_ui_tr("-  ……详见导入器的报告"));
+            label(n, f_s, DIM, rsl_ui_tr("-  ... see the importer's report"));
     }
     lv_obj_update_layout(col);
     if (lv_obj_get_scroll_bottom(col) > 0) {   /* longer than the room: say how to see the rest */

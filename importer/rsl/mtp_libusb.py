@@ -7,7 +7,6 @@ import os
 import threading
 
 from .common import Refused
-from .i18n import language
 
 U32 = c.c_uint32
 PTR = c.c_void_p
@@ -43,9 +42,7 @@ def _library():
             except OSError:
                 continue
     else:
-        message = {"zh-Hans": "USB MTP 需要 libmtp（macOS：brew install libmtp）。",
-                   "zh-Hant": "USB MTP 需要 libmtp（macOS：brew install libmtp）。"}
-        raise Refused(message.get(language(), "USB MTP requires libmtp (macOS: brew install libmtp)."))
+        raise Refused("USB MTP requires libmtp (macOS: brew install libmtp).")
     signatures = {
         "Init": (None, []), "Detect_Raw_Devices": (c.c_int, [c.POINTER(c.POINTER(Raw)), c.POINTER(c.c_int)]),
         "Open_Raw_Device_Uncached": (PTR, [c.POINTER(Raw)]), "Release_Device": (None, [PTR]),

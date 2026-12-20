@@ -33,7 +33,7 @@ def _parts(path):
     parts = path.split("/") if path else []
     if any(not part or part in (".", "..") or part[-1] in ". " or
            any(ord(c) < 32 or c in '\\\":<>|?*' for c in part) for part in parts):
-        raise Refused(tr("不安全的 MTP 路径：%r") % path)
+        raise Refused(tr("Unsafe MTP path: %r") % path)
     return parts
 
 
@@ -43,7 +43,7 @@ class Mtp:
     def __init__(self, target):
         key = target[6:].rstrip("/")
         if not key or "/" in key or "?" in key or "#" in key:
-            raise Refused(tr("请从已连接的 rpynx USB 设备中选择一个 MTP 目标。"))
+            raise Refused(tr("Choose an MTP target from the connected rpynx USB devices."))
         self.device = _backend().Device(urllib.parse.unquote(key))
         self._dirs = set()
 
@@ -124,7 +124,7 @@ class Mtp:
         self._dirs.clear()
         path = self.path(path)
         if not path:
-            raise Refused(tr("无法删除 MTP 存储根目录。"))
+            raise Refused(tr("Cannot delete the MTP storage root."))
         parent, name = posixpath.split(path)
         if self.entries(parent).get(name):
             for child in self.entries(path):

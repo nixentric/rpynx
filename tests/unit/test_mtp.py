@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'importer'))
-from rsl import exporter, i18n, library, mtp
+from rsl import exporter, library, mtp
 
 
 class Device:
@@ -121,18 +121,6 @@ class MtpTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in root.iterdir()), ['original', 'renamed'])
             self.assertEqual((root / 'renamed').read_bytes(), contents)
             self.assertEqual((root / 'original').read_bytes(), b'unchanged')
-
-    def test_system_locale_mapping_and_catalogs(self):
-        for tag, language in [('zh_CN', 'zh-Hans'), ('zh-Hant-HK', 'zh-Hant'), ('ja-JP', 'en')]:
-            self.assertEqual(i18n.language_for(tag), language)
-        for host, expected in [('zh-CN', '错误：%s'), ('zh-TW', '錯誤：%s'), ('en-US', 'Error: %s')]:
-            with mock.patch.dict(os.environ, {'RSL_LANGUAGE': host}):
-                self.assertEqual(i18n.tr('错误：%s'), expected)
-        for host, expected in [('zh-CN', '已连接：{name}（USB MTP）'),
-                               ('zh-TW', '已連接：{name}（USB MTP）'),
-                               ('en-US', 'Connected: {name} (USB MTP)')]:
-            with mock.patch.dict(os.environ, {'RSL_LANGUAGE': host}):
-                self.assertEqual(i18n.tr('已连接：{name}（USB MTP）'), expected)
 
     def test_games_dir_clean_mtp_label(self):
         self.assertEqual(library.games_dir('mtp://%5C%5C%3F%5Cusb%23vid_057e'), 'rpynx (USB MTP)/games')

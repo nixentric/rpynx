@@ -67,7 +67,7 @@ void start_unpack(int i)
     uwork.st.total_bytes = g.info[i].zip_size;
     snprintf(uwork.st.zip_name, sizeof uwork.st.zip_name, "%s", g.games[i]);
     snprintf(uwork.st.title, sizeof uwork.st.title, "%s", title(i));
-    snprintf(uwork.st.stage, sizeof uwork.st.stage, "%s", rsl_ui_tr("正在准备解压"));
+    snprintf(uwork.st.stage, sizeof uwork.st.stage, "%s", rsl_ui_tr("Preparing"));
     snprintf(uwork.zip_path, sizeof uwork.zip_path, GAMES_DIR "/%s", g.games[i]);
     g.unpack = uwork.st;
 
@@ -81,7 +81,7 @@ void start_unpack(int i)
     if (rc != 0) {
         appletSetAutoSleepDisabled(false);
         go_library();
-        status(ST_BAD, rsl_ui_tr("无法启动解压线程"));
+        status(ST_BAD, rsl_ui_tr("Could not start unpack thread"));
         return;
     }
     uwork.active = true;
@@ -94,7 +94,7 @@ void cancel_unpack(void)
     if (!uwork.active)
         return;
     uwork.cancel = true;
-    status(ST_INFO, rsl_ui_tr("正在取消解压并清理临时文件……"));
+    status(ST_INFO, rsl_ui_tr("Cancelling unpack and cleaning up..."));
 }
 
 void unpack_tick(void)
@@ -132,20 +132,20 @@ void unpack_tick(void)
         if (found >= 0) {
             m.lib_sel = g.game = found;
             go(SCR_DETAIL);
-            status(ST_OK, rsl_ui_tr("已完成解压：%s（运行时 %s）。可按 A 启动。"),
+            status(ST_OK, rsl_ui_tr("Unpacked: %s (runtime %s). Press A to launch."),
                    title(found), g.info[found].runtime);
         } else {
             go_library();
-            status(ST_OK, rsl_ui_tr("已完成解压：%s"), g.unpack.title);
+            status(ST_OK, rsl_ui_tr("Unpacked: %s"), g.unpack.title);
         }
     } else if (g.unpack.cancelled) {
         rsl_log("unpack: cancelled %s", g.unpack.zip_name);
         go_library();
-        status(ST_INFO, rsl_ui_tr("已取消解压，原 .zip 文件已保留。"));
+        status(ST_INFO, rsl_ui_tr("Unpack cancelled; original .zip kept."));
     } else {
         rsl_log("unpack: failed %s: %s", g.unpack.zip_name, g.unpack.error);
         go_library();
-        status(ST_BAD, rsl_ui_tr("解压失败：%s"), g.unpack.error);
+        status(ST_BAD, rsl_ui_tr("Unpack failed: %s"), g.unpack.error);
     }
 }
 

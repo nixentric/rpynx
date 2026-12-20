@@ -391,16 +391,16 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     memset(z, 0, sizeof *z);
     z->f = fopen(path, "rb");
     if (!z->f) {
-        snprintf(err, errlen, "无法打开压缩包: %s", strerror(errno));
+        snprintf(err, errlen, "cannot open the archive: %s", strerror(errno));
         return false;
     }
     if (fseeko(z->f, 0, SEEK_END) != 0) {
-        snprintf(err, errlen, "无法读取压缩包大小");
+        snprintf(err, errlen, "cannot read the archive's size");
         goto fail;
     }
     off_t end_off = ftello(z->f);
     if (end_off < 22) {
-        snprintf(err, errlen, "文件过小，不是有效的 ZIP 压缩包");
+        snprintf(err, errlen, "the file is too small to be a valid ZIP archive");
         goto fail;
     }
     z->file_size = (uint64_t)end_off;
@@ -409,12 +409,12 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     uint64_t tail_start = z->file_size - tail_len;
     unsigned char *tail = malloc((size_t)tail_len);
     if (!tail) {
-        snprintf(err, errlen, "内存不足");
+        snprintf(err, errlen, "not enough memory");
         goto fail;
     }
     if (seek_u64(z->f, tail_start) != 0 || fread(tail, 1, (size_t)tail_len, z->f) != (size_t)tail_len) {
         free(tail);
-        snprintf(err, errlen, "读取 ZIP 尾部失败");
+        snprintf(err, errlen, "cannot read the ZIP tail");
         goto fail;
     }
 
@@ -430,7 +430,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     }
     if (eocd_pos < 0) {
         free(tail);
-        snprintf(err, errlen, "未找到 ZIP 目录结束标识");
+        snprintf(err, errlen, "no ZIP end-of-central-directory record found");
         goto fail;
     }
 
@@ -446,7 +446,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     free(tail);
 
     if (disk != 0 || cd_disk != 0) {
-        snprintf(err, errlen, "不支持分卷 ZIP 压缩包");
+        snprintf(err, errlen, "multi-part ZIP archives are not supported");
         goto fail;
     }
 
@@ -466,18 +466,18 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     }
 
     if (cd_offset + cd_size > z->file_size || cd_size > (256ULL << 20) || entry_count > 500000) {
-        snprintf(err, errlen, "ZIP 中央目录大小或偏移异常");
+        snprintf(err, errlen, "the ZIP central directory has a bad size or offset");
         goto fail;
     }
 
     unsigned char *cd = malloc((size_t)(cd_size ? cd_size : 1));
     if (!cd) {
-        snprintf(err, errlen, "内存不足，无法读取 ZIP 目录");
+        snprintf(err, errlen, "out of memory to read the ZIP directory");
         goto fail;
     }
     if (cd_size && (seek_u64(z->f, cd_offset) != 0 || fread(cd, 1, (size_t)cd_size, z->f) != (size_t)cd_size)) {
         free(cd);
-        snprintf(err, errlen, "读取 ZIP 中央目录失败");
+        snprintf(err, errlen, "cannot read the ZIP central directory");
         goto fail;
     }
 
@@ -485,7 +485,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
     z->entries = calloc(z->cap, sizeof *z->entries);
     if (!z->entries) {
         free(cd);
-        snprintf(err, errlen, "内存不足");
+        snprintf(err, errlen, "not enough memory");
         goto fail;
     }
 
@@ -494,7 +494,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
         const unsigned char *h = cd + pos;
         if (rd32(h) != 0x02014b50u) {
             free(cd);
-            snprintf(err, errlen, "ZIP 目录条目损坏");
+            snprintf(err, errlen, "corrupt ZIP directory entry");
             goto fail;
         }
         uint16_t ver_made = rd16(h + 4);
@@ -513,7 +513,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
         size_t next = pos + 46 + nlen + elen + clen;
         if (next > cd_size) {
             free(cd);
-            snprintf(err, errlen, "ZIP 目录条目越界");
+            snprintf(err, errlen, "ZIP directory entry out of bounds");
             goto fail;
         }
 
@@ -537,7 +537,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
         bool is_dir = false;
         if (!normalize_zip_path((const char *)(h + 46), nlen, norm, sizeof norm, &is_dir)) {
             free(cd);
-            snprintf(err, errlen, "压缩包包含不安全路径");
+            snprintf(err, errlen, "the archive contains an unsafe path");
             goto fail;
         }
         pos = next;
@@ -546,7 +546,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
 
         if ((flags & 1u) != 0 && !is_dir) {
             free(cd);
-            snprintf(err, errlen, "不支持加密的 ZIP 压缩包");
+            snprintf(err, errlen, "encrypted ZIP archives are not supported");
             goto fail;
         }
 
@@ -555,7 +555,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
             struct zip_entry *ne = realloc(z->entries, nc * sizeof *ne);
             if (!ne) {
                 free(cd);
-                snprintf(err, errlen, "内存不足");
+                snprintf(err, errlen, "not enough memory");
                 goto fail;
             }
             z->entries = ne;
@@ -567,7 +567,7 @@ static bool zip_open_archive(const char *path, struct zip_archive *z, char *err,
         if (!e->name) {
             z->count--;
             free(cd);
-            snprintf(err, errlen, "内存不足");
+            snprintf(err, errlen, "not enough memory");
             goto fail;
         }
         e->name_len = strlen(norm);
@@ -1548,13 +1548,13 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
                          char *err, size_t errlen)
 {
     if (e->method != 0 && e->method != 8) {
-        snprintf(err, errlen, "不支持的 ZIP 压缩方式 (%u): %s", e->method, e->name);
+        snprintf(err, errlen, "unsupported ZIP compression method (%u): %s", e->method, e->name);
         return false;
     }
     uint64_t data_off = 0;
     if (!zip_local_data_offset(z->f, z->file_size, e->local_offset, &data_off) ||
         data_off + e->comp_size > z->file_size || seek_u64(z->f, data_off) != 0) {
-        snprintf(err, errlen, "读取条目数据失败: %s", e->name);
+        snprintf(err, errlen, "cannot read the entry's data: %s", e->name);
         return false;
     }
 
@@ -1565,17 +1565,17 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
         uint64_t left = e->comp_size;
         while (left > 0) {
             if (cancel && *cancel) {
-                snprintf(err, errlen, "已取消");
+                snprintf(err, errlen, "cancelled");
                 return false;
             }
             size_t want = left > IO_BUF_SIZE ? IO_BUF_SIZE : (size_t)left;
             size_t nr = fread(in_buf, 1, want, z->f);
             if (nr != want) {
-                snprintf(err, errlen, "读取 ZIP 数据中断: %s", e->name);
+                snprintf(err, errlen, "reading ZIP data was interrupted: %s", e->name);
                 return false;
             }
             if (fwrite(in_buf, 1, nr, dst) != nr) {
-                snprintf(err, errlen, "写入 SD 卡失败（空间不足？）: %s", e->name);
+                snprintf(err, errlen, "cannot write to the SD card (out of space?): %s", e->name);
                 return false;
             }
             crc = crc32(crc, in_buf, (uInt)nr);
@@ -1593,7 +1593,7 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
     } else {
         z_stream zs = { 0 };
         if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
-            snprintf(err, errlen, "zlib 初始化失败");
+            snprintf(err, errlen, "zlib initialization failed");
             return false;
         }
         uint64_t left = e->comp_size;
@@ -1601,7 +1601,7 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
         while (!stream_end) {
             if (cancel && *cancel) {
                 inflateEnd(&zs);
-                snprintf(err, errlen, "已取消");
+                snprintf(err, errlen, "cancelled");
                 return false;
             }
             if (zs.avail_in == 0 && left > 0) {
@@ -1609,7 +1609,7 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
                 size_t nr = fread(in_buf, 1, want, z->f);
                 if (nr != want) {
                     inflateEnd(&zs);
-                    snprintf(err, errlen, "读取压缩数据失败: %s", e->name);
+                    snprintf(err, errlen, "cannot read compressed data: %s", e->name);
                     return false;
                 }
                 left -= nr;
@@ -1623,7 +1623,7 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
             if (have > 0) {
                 if (fwrite(out_buf, 1, have, dst) != have) {
                     inflateEnd(&zs);
-                    snprintf(err, errlen, "写入 SD 卡失败（空间不足？）: %s", e->name);
+                    snprintf(err, errlen, "cannot write to the SD card (out of space?): %s", e->name);
                     return false;
                 }
                 crc = crc32(crc, out_buf, (uInt)have);
@@ -1641,7 +1641,7 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
                 stream_end = true;
             } else if (r != Z_OK && r != Z_BUF_ERROR) {
                 inflateEnd(&zs);
-                snprintf(err, errlen, "ZIP 解压校验错误: %s", e->name);
+                snprintf(err, errlen, "ZIP extraction check failed: %s", e->name);
                 return false;
             } else if (r == Z_BUF_ERROR && zs.avail_in == 0 && left == 0) {
                 break;
@@ -1651,11 +1651,11 @@ static bool stream_entry(const struct zip_archive *z, const struct zip_entry *e,
     }
 
     if (written != e->uncomp_size) {
-        snprintf(err, errlen, "文件大小不匹配: %s", e->name);
+        snprintf(err, errlen, "size mismatch: %s", e->name);
         return false;
     }
     if ((e->crc32 != 0 || e->uncomp_size != 0) && crc != e->crc32) {
-        snprintf(err, errlen, "CRC32 校验失败: %s", e->name);
+        snprintf(err, errlen, "CRC32 check failed: %s", e->name);
         return false;
     }
     return true;
@@ -1666,7 +1666,7 @@ static bool write_manifest_file(const char *stage_dir, const char *zip_path, con
 {
     cJSON *root = cJSON_CreateObject();
     if (!root) {
-        snprintf(err, errlen, "内存不足");
+        snprintf(err, errlen, "not enough memory");
         return false;
     }
     const char *sl = strrchr(zip_path, '/');
@@ -1708,7 +1708,7 @@ static bool write_manifest_file(const char *stage_dir, const char *zip_path, con
     char *text = cJSON_Print(root);
     cJSON_Delete(root);
     if (!text) {
-        snprintf(err, errlen, "内存不足");
+        snprintf(err, errlen, "not enough memory");
         return false;
     }
     char path[1024];
@@ -1732,7 +1732,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
     rsl_zip_progress prog = { 0 };
     uint64_t last_cb_ms = 0;
 
-    snprintf(prog.stage, sizeof prog.stage, "正在分析压缩包");
+    snprintf(prog.stage, sizeof prog.stage, "Analyzing the archive");
     if (cb) cb(&prog, ctx);
 
     if (!zip_open_archive(zip_path, &z, res.error, sizeof res.error))
@@ -1740,7 +1740,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
 
     char basedir[1024] = "", gamedir[1024] = "";
     if (!find_gamedir_zip(&z, "", 0, basedir, sizeof basedir, gamedir, sizeof gamedir)) {
-        snprintf(res.error, sizeof res.error, "压缩包中未找到 Ren'Py 游戏目录（需要含 .rpy/.rpyc/.rpa 的 game/）");
+        snprintf(res.error, sizeof res.error, "no Ren'Py game folder in the archive (needs a game/ with .rpy/.rpyc/.rpa files)");
         goto done;
     }
 
@@ -1757,7 +1757,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
         }
     }
     if (!has_any_script) {
-        snprintf(res.error, sizeof res.error, "游戏目录中没有 Ren'Py 脚本（.rpy/.rpyc/.rpa）");
+        snprintf(res.error, sizeof res.error, "no Ren'Py scripts in the game folder (.rpy/.rpyc/.rpa)");
         goto done;
     }
 
@@ -1768,7 +1768,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
 
     prog.total_bytes = classify_entries(&z, basedir, gamedir, &prog.total_files, &res.skipped_files);
     if (prog.total_files == 0) {
-        snprintf(res.error, sizeof res.error, "没有可提取的游戏文件");
+        snprintf(res.error, sizeof res.error, "no game files to extract");
         goto done;
     }
 
@@ -1777,23 +1777,23 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
     snprintf(dest, sizeof dest, "%s/%s", games_dir, res.game_id);
     rm_rf(stage);
     if (!rsl_mkdirs(stage_game)) {
-        snprintf(res.error, sizeof res.error, "无法创建临时目录 %s", stage_game);
+        snprintf(res.error, sizeof res.error, "cannot create the temporary folder %s", stage_game);
         goto done;
     }
 
     in_buf = malloc(IO_BUF_SIZE);
     out_buf = malloc(IO_BUF_SIZE);
     if (!in_buf || !out_buf) {
-        snprintf(res.error, sizeof res.error, "内存不足");
+        snprintf(res.error, sizeof res.error, "not enough memory");
         goto done;
     }
 
-    snprintf(prog.stage, sizeof prog.stage, "正在解压游戏文件");
+    snprintf(prog.stage, sizeof prog.stage, "Extracting game files");
     if (cb) cb(&prog, ctx);
 
     for (size_t i = 0; i < z.count; i++) {
         if (cancel && *cancel) {
-            snprintf(res.error, sizeof res.error, "已取消");
+            snprintf(res.error, sizeof res.error, "cancelled");
             goto done;
         }
         const struct zip_entry *e = &z.entries[i];
@@ -1803,29 +1803,29 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
         if (cb) cb(&prog, ctx);
 
         if (e->action == ACT_PACK) {
-            snprintf(prog.stage, sizeof prog.stage, "正在打包非 ASCII 资源");
+            snprintf(prog.stage, sizeof prog.stage, "Packing non-ASCII assets");
             if (!ensure_ascii_parent_dirs(stage_game, rel)) {
-                snprintf(res.error, sizeof res.error, "创建目录失败: %s", rel);
+                snprintf(res.error, sizeof res.error, "cannot create the folder: %s", rel);
                 goto done;
             }
             if (rpa.f && (rpa.pos + e->uncomp_size > RPA_SPLIT_MAX)) {
                 int next_idx = rpa.index + 1;
                 if (!rpa_close(&rpa)) {
-                    snprintf(res.error, sizeof res.error, "写入 RPA 索引失败");
+                    snprintf(res.error, sizeof res.error, "cannot write the RPA index");
                     goto done;
                 }
                 if (!rpa_open(&rpa, stage_game, next_idx)) {
-                    snprintf(res.error, sizeof res.error, "创建分卷 RPA 失败");
+                    snprintf(res.error, sizeof res.error, "cannot create the split RPA");
                     goto done;
                 }
             }
             if (!rpa.f && !rpa_open(&rpa, stage_game, 1)) {
-                snprintf(res.error, sizeof res.error, "创建 rsl-nonascii.rpa 失败");
+                snprintf(res.error, sizeof res.error, "cannot create rsl-nonascii.rpa");
                 goto done;
             }
             uint64_t start_off = 0;
             if (!rpa_add_begin(&rpa, rel, &start_off)) {
-                snprintf(res.error, sizeof res.error, "内存不足");
+                snprintf(res.error, sizeof res.error, "not enough memory");
                 goto done;
             }
             if (!stream_entry(&z, e, rpa.f, in_buf, out_buf, cancel, &prog, cb, ctx,
@@ -1834,17 +1834,17 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
             rpa_add_finish(&rpa, e->uncomp_size);
             res.packed_files++;
         } else {
-            snprintf(prog.stage, sizeof prog.stage, "正在解压游戏文件");
+            snprintf(prog.stage, sizeof prog.stage, "Extracting game files");
             char target[1024];
             int tn = snprintf(target, sizeof target, "%s/%s",
                               e->action == ACT_EXTRACT_GAME ? stage_game : stage, rel);
             if (tn < 0 || tn >= (int)sizeof target || !ensure_parent_dirs(target)) {
-                snprintf(res.error, sizeof res.error, "目标路径无效: %s", rel);
+                snprintf(res.error, sizeof res.error, "invalid destination path: %s", rel);
                 goto done;
             }
             FILE *dst = fopen(target, "wb");
             if (!dst) {
-                snprintf(res.error, sizeof res.error, "无法写入 %s: %s", rel, strerror(errno));
+                snprintf(res.error, sizeof res.error, "cannot write %s: %s", rel, strerror(errno));
                 goto done;
             }
             setvbuf(dst, NULL, _IOFBF, IO_BUF_SIZE);
@@ -1852,7 +1852,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
                                     &last_cb_ms, res.error, sizeof res.error);
             if (fclose(dst) != 0 && sok) {
                 sok = false;
-                snprintf(res.error, sizeof res.error, "关闭文件失败: %s", rel);
+                snprintf(res.error, sizeof res.error, "cannot close the file: %s", rel);
             }
             if (!sok) goto done;
             apply_dos_mtime(target, e->dos_date, e->dos_time);
@@ -1862,11 +1862,11 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
     }
 
     if (rpa.f && !rpa_close(&rpa)) {
-        snprintf(res.error, sizeof res.error, "完成 rsl-nonascii.rpa 索引失败");
+        snprintf(res.error, sizeof res.error, "cannot finish the rsl-nonascii.rpa index");
         goto done;
     }
 
-    snprintf(prog.stage, sizeof prog.stage, "正在提取游戏封面");
+    snprintf(prog.stage, sizeof prog.stage, "Extracting cover art");
     prog.current_file[0] = '\0';
     if (cb) cb(&prog, ctx);
 
@@ -1874,7 +1874,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
     snprintf(cover_bmp, sizeof cover_bmp, "%s/cover.bmp", stage);
     bool has_cover = rsl_extract_game_cover(stage, cover_bmp);
 
-    snprintf(prog.stage, sizeof prog.stage, "正在生成配置清单");
+    snprintf(prog.stage, sizeof prog.stage, "Generating the manifest");
     if (cb) cb(&prog, ctx);
 
     if (!write_manifest_file(stage, zip_path, &res, has_cover, res.error, sizeof res.error))
@@ -1884,7 +1884,7 @@ bool rsl_zip_unpack(const char *zip_path, const char *games_dir, bool delete_zip
     zip_close_archive(&z);
 
     if (rename(stage, dest) != 0) {
-        snprintf(res.error, sizeof res.error, "移动游戏目录失败: %s", strerror(errno));
+        snprintf(res.error, sizeof res.error, "cannot move the game folder: %s", strerror(errno));
         goto done;
     }
     stage[0] = '\0'; /* committed */

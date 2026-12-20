@@ -47,4 +47,4 @@ def sha256(path):
 
 def examples(items, n=3):
     items = sorted(items)
-    return ", ".join(items[:n]) + (tr(" 等 %d 个") % (len(items) - n) if len(items) > n else "")
+    return ", ".join(items[:n]) + (tr(" and %d more") % (len(items) - n) if len(items) > n else "")

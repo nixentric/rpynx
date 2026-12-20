@@ -33,16 +33,16 @@ void open_ftp(void)
         nifmExit();
     }
     if (R_FAILED(rc) || !ip) {
-        status(ST_BAD, rsl_ui_tr("未连接到 Wi-Fi：请在系统设置中连接，然后重新打开此页面。"));
+        status(ST_BAD, rsl_ui_tr("Not connected to Wi-Fi: connect in System Settings, then open this page again."));
         return;
     }
     if (R_FAILED(rc = socketInitializeDefault())) {
-        status(ST_BAD, rsl_ui_tr("无法使用网络（0x%x）。"), (unsigned)rc);
+        status(ST_BAD, rsl_ui_tr("The network cannot be used (0x%x)."), (unsigned)rc);
         return;
     }
     if (!rsl_ftpd_start("sdmc:", ROOT + strlen("sdmc:"), FTP_PORT, err, sizeof err)) {
         socketExit();
-        status(ST_BAD, rsl_ui_tr("FTP 服务器未能启动：%s。"), err);
+        status(ST_BAD, rsl_ui_tr("The FTP server did not start: %s."), err);
         return;
     }
     serving = true;
@@ -62,7 +62,7 @@ void open_mtp(void)
     memset(&last, 0, sizeof last);
     g.ftp_addr[0] = g.ftp_title[0] = '\0';
     if (!rsl_mtp_start(ROOT, err, sizeof err)) {
-        status(ST_BAD, rsl_ui_tr("无法启动 USB MTP：%s"), err);
+        status(ST_BAD, rsl_ui_tr("Could not start USB MTP: %s"), err);
         return;
     }
     serving = true;
@@ -82,7 +82,7 @@ void ftp_tick(void)
         if (g.ftp.files > last.files && g.ftp.file[0])
             rsl_log("mtp: saved %s (%u file(s), %.1f MB)", g.ftp.file, g.ftp.files, (double)g.ftp.bytes / 1e6);
         if (!g.ftp.running && last.running)
-            status(ST_BAD, rsl_ui_tr("USB MTP 已停止：%s"), g.ftp.error);
+            status(ST_BAD, rsl_ui_tr("USB MTP stopped: %s"), g.ftp.error);
         last = g.ftp;
         return;
     }
@@ -108,7 +108,7 @@ void ftp_tick(void)
         g.dialog_sel = ARRIVED_LIBRARY;
     }
     if (!g.ftp.running && last.running)
-        status(ST_BAD, rsl_ui_tr("FTP 服务器已停止：%s。请重新打开此页面。"), g.ftp.error);
+        status(ST_BAD, rsl_ui_tr("The FTP server stopped: %s. Open this page again."), g.ftp.error);
     last = g.ftp;
 }
 

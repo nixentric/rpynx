@@ -1,22 +1,70 @@
-# Installation
+# Installing
 
-You need a Switch capable of running Atmosphère and Homebrew Menu. Copy `renpy-loader.nro` to `sdmc:/switch/renpy-loader/` and `renpy-runtime.nro` to `sdmc:/switch/renpy-loader/runtimes/`. Obtain available builds from [Releases](https://github.com/P4rfa1t/rpynx/releases), or build them as described in the [README](../README.md).
+Requires a Switch that can run homebrew (Atmosphère + Homebrew Menu).
 
-Hold **R** while starting an installed game from the HOME Menu, and continue holding it until Homebrew Menu appears. Open rpynx there. Games require full application memory; the loader refuses to start them in the limited-memory Album applet mode. The diagnostics page shows the current mode and offers a Python self-test.
+1. Copy `dist/renpy-loader.nro` to `sdmc:/switch/renpy-loader/renpy-loader.nro`.
+   Copy `dist/renpy-runtime.nro` to `sdmc:/switch/renpy-loader/runtimes/renpy-runtime.nro`.
+2. Launch it from the Homebrew Menu. On first start it creates:
 
-The loader uses the following SD-card layout:
-
-```text
-switch/renpy-loader/
+```
+sdmc:/switch/renpy-loader/
 ├── renpy-loader.nro
-├── runtimes/renpy-runtime.nro
-├── games/<id>/game/
-├── saves/<id>/
+├── runtimes/renpy-runtime.nro   embedded Python (Ren'Py engine from Milestone 4)
+├── games/                 one folder per game (each must contain game/)
 ├── config/controller/
-├── cache/
-└── logs/
+│   ├── global.json        written when you save controller settings
+│   └── games/<name>.json  per-game controller profiles
+├── cache/                 scratch space (self-test report)
+└── logs/                  loader.log, runtime.log
 ```
 
-Use the [desktop importer](IMPORTER.md) to analyse and export a legally obtained DRM-free game. Choose its options, press **Analyse**, review the report, select the target, and press **Export**. The target can be an SD card folder, the loader's Wi-Fi FTP page, or the experimental USB MTP page. Keep the corresponding Switch transfer page open while transferring. USB MTP still requires hardware verification; see [build status](../BUILD_STATUS.md).
+**Memory:** started from the album, homebrew runs as a library applet with limited memory.
+Ren'Py games need the full application memory: start the Homebrew Menu by holding R while
+launching an installed game (title override). The Diagnostics screen shows which mode you are
+in. **The loader does not start games in applet mode:** there, a game crashed the whole console
+twice (hardware runs 8 and 26). The Python self-test still runs.
 
-Select a game in the library and launch it. The **+** menu provides controller settings and transfer pages. Games have their own menus and language preferences. Hold **+** and **−** together for three seconds to restore default controls. See [loader UI](LOADER_UI.md) and [compatibility](COMPATIBILITY.md) for details.
+**Python self-test:** Diagnostics → A starts the runtime, runs the Python self-test, and
+returns to the loader when you press +. This needs the loader to be started from the
+Homebrew Menu, because chain-loading goes through the Homebrew loader.
+
+## Games
+
+Add games with the macOS importer (`importer/rsl_import.py`, see [IMPORTER.md](IMPORTER.md)).
+It checks a DRM-free Ren'Py game and exports `games/<id>/game/` with a `manifest.json` to the
+SD card. Ren'Py 8 games are `experimental`; Ren'Py 7 / Python 2 games are `unsupported` unless
+exported with `--recompile`.
+
+The Game Library shows each game's Ren'Py version, status and runtime, and marks games with
+Switch performance issues (`!`). Launch starts the game's runtime. The loader refuses
+`unsupported` games, games whose runtime is missing, and folders without a `game/` subfolder.
+A game copied by hand without a manifest uses the default runtime.
+
+## Controls
+
+The loader's own menus use the same mapping as games will. Defaults:
+
+| Button | Action | Button | Action |
+|---|---|---|---|
+| A | Confirm / next | ZL | Toggle auto-forward |
+| B | Back / cancel | ZR (hold) | Skip |
+| X | Hide dialogue UI | + | Game menu |
+| Y | History | − | Quick menu |
+| L | Rollback | D-pad / left stick | Navigate |
+| R | Roll forward | Right stick | Virtual mouse cursor |
+| Left stick press | Loader overlay (in games, not built yet) | Right stick press | Mouse click |
+
+**Controller Settings** (main menu): select an action, press A, then press the new button.
+Conflicting assignments are marked and cannot be saved until resolved. Y cycles presets
+(default, left-handed mirror, one-handed right), X resets to default, + saves. The deadzone,
+cursor speed and acceleration, repeat timing, stick roles and cursor visibility are at the bottom.
+
+**Per-game profile:** in the Game Library, select a game and press X.
+
+**Emergency recovery:** hold **+ and − together for 3 seconds** anywhere. Default controls are
+restored immediately. In the loader the settings screen opens; press + to save them. In a game
+they are saved at once, to the game's profile and to the loader's `global.json`, so the loader
+uses them too; each previous file is kept as `.bak`. No setting can disable this. A single detached Joy-Con has only one of + / −, so it cannot do this.
+
+Profiles are plain JSON (format in `config/profiles/default.json`). A damaged file is ignored:
+the loader falls back to the previous version (`.bak`), then to defaults.

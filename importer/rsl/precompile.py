@@ -55,18 +55,18 @@ def _sdk_archive():
                 remaining = SDK_SIZE
                 while remaining:
                     if time.monotonic() > deadline:
-                        raise TimeoutError(tr("下载超时"))
+                        raise TimeoutError(tr("Download timed out"))
                     block = reply.read1(min(1 << 20, remaining))
                     if not block:
                         break
                     f.write(block)
                     remaining -= len(block)
                 if not remaining and reply.read(1):
-                    raise ValueError(tr("SDK 下载大小不符"))
+                    raise ValueError(tr("SDK download size mismatch"))
         except (OSError, ValueError) as e:
-            raise Refused(tr("--precompile：下载 SDK 失败：%s") % e) from e
+            raise Refused(tr("--precompile: SDK download failed: %s") % e) from e
         if not _verified(candidate):
-            raise Refused(tr("--precompile：SDK 的大小或 SHA-256 不匹配"))
+            raise Refused(tr("--precompile: the SDK size or SHA-256 does not match"))
         os.replace(candidate, cached)
     return cached
 
@@ -94,13 +94,13 @@ def precompile_scripts(gamedir, files, extra, workdir):
     anything game init wrote to the staged project (including saves or changed sources).
     """
     if sys.platform != "win32":
-        raise Refused(tr("--precompile：桌面预编译目前仅支持 Windows"))
+        raise Refused(tr("--precompile: desktop precompiling is currently Windows-only"))
     sources = [(rel, _compiled_rel(rel)) for rel, _ in files
                if rel.lower().endswith(SOURCE_SUFFIXES) and not rel.startswith(("cache/", "../"))]
     if not sources:
-        raise Refused(tr("--precompile：没有可预编译的松散脚本；如脚本在归档中，请先解包或反编译"))
+        raise Refused(tr("--precompile: no loose scripts to precompile; if they are inside an archive, extract or decompile them first"))
     if len({dest.casefold() for _, dest in sources}) != len(sources):
-        raise Refused(tr("--precompile：多个源脚本对应同一编译文件"))
+        raise Refused(tr("--precompile: several source scripts map to the same compiled file"))
 
     root = Path(tempfile.mkdtemp(prefix="precompile-", dir=workdir))
     project = root / "project"   # SDK writes cache/ into the folder holding game/
@@ -123,12 +123,12 @@ def precompile_scripts(gamedir, files, extra, workdir):
     try:
         extract_zip(_sdk_archive(), str(sdk_root), [])
     except (OSError, zipfile.BadZipFile) as e:
-        raise Refused(tr("--precompile：无法解包 Ren'Py SDK：%s") % e) from e
+        raise Refused(tr("--precompile: cannot unpack the Ren'Py SDK: %s") % e) from e
     sdk = sdk_root / SDK_NAME
     launcher = sdk / "renpy.py"
     interpreter = sdk / "lib" / "py3-windows-x86_64" / "python.exe"
     if not (interpreter.is_file() and launcher.is_file()):
-        raise Refused(tr("--precompile：SDK 缺少 Windows x64 编译器"))
+        raise Refused(tr("--precompile: the SDK lacks the Windows x64 compiler"))
 
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "RENPY"))}
     env.update(SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
@@ -137,12 +137,12 @@ def precompile_scripts(gamedir, files, extra, workdir):
     try:
         result = run(cmd, cwd=str(project), env=env, timeout=COMPILE_TIMEOUT)
     except subprocess.TimeoutExpired as e:
-        raise Refused(tr("--precompile：Ren'Py 编译超过 %d 秒") % COMPILE_TIMEOUT) from e
+        raise Refused(tr("--precompile: Ren'Py compilation exceeded %d seconds") % COMPILE_TIMEOUT) from e
     except OSError as e:
-        raise Refused(tr("--precompile：无法启动 Ren'Py SDK：%s") % e) from e
+        raise Refused(tr("--precompile: cannot start the Ren'Py SDK: %s") % e) from e
     if result.returncode or any((folder / name).exists() for folder in (project, target)
                                 for name in ("errors.txt", "traceback.txt")):
-        raise Refused(tr("--precompile：Ren'Py 编译失败：\n") + _compile_error(project, result))
+        raise Refused(tr("--precompile: Ren'Py compilation failed:\n") + _compile_error(project, result))
 
     outputs = {}
     for source, rel in sources:
@@ -153,8 +153,8 @@ def precompile_scripts(gamedir, files, extra, workdir):
                 f.seek(-16, os.SEEK_END)
                 digest = f.read(16)
         except OSError as e:
-            raise Refused(tr("--precompile：没有生成有效的 %s") % rel) from e
+            raise Refused(tr("--precompile: no valid %s was produced") % rel) from e
         if header != b"RENPY RPC2" or digest != digests[source]:
-            raise Refused(tr("--precompile：%s 与将导出的源脚本不匹配") % rel)
+            raise Refused(tr("--precompile: %s does not match the source script to be exported") % rel)
         outputs[rel] = str(compiled)
     return outputs

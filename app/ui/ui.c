@@ -24,7 +24,7 @@ static const hint lib_hints[] = {
 static const hint empty_hints[] = { { RSL_ACT_GAME_MENU, -1, "Menu" } };
 
 static const hint detail_hints[] = {
-    { RSL_ACT_HIDE_UI, -1, "删除游戏" }, { RSL_ACT_CONFIRM, -1, "选择" }, { RSL_ACT_BACK, -1, "返回" },
+    { RSL_ACT_HIDE_UI, -1, "Delete game" }, { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" },
 };
 
 static const hint remap_hints[] = {
@@ -38,11 +38,11 @@ static const hint help_hints[] = {
 };
 
 static const hint picture_hints[] = {
-    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "移动" },
-    { RSL_ACT_ROLLBACK, RSL_ACT_ROLLFORWARD, "缩放" },
-    { RSL_ACT_HIDE_UI, -1, "重置" },
-    { RSL_ACT_CONFIRM, -1, "保存" },
-    { RSL_ACT_BACK, -1, "返回" },
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Pan" },
+    { RSL_ACT_ROLLBACK, RSL_ACT_ROLLFORWARD, "Zoom" },
+    { RSL_ACT_HIDE_UI, -1, "Reset" },
+    { RSL_ACT_CONFIRM, -1, "Save" },
+    { RSL_ACT_BACK, -1, "Back" },
 };
 
 static const hint layout_hints[] = {
@@ -51,7 +51,7 @@ static const hint layout_hints[] = {
 
 static const hint ftp_hints[] = { { RSL_ACT_BACK, -1, "Done" } };
 
-static const hint unpack_hints[] = { { RSL_ACT_BACK, -1, "取消" } };
+static const hint unpack_hints[] = { { RSL_ACT_BACK, -1, "Cancel" } };
 
 const char *const action_label[RSL_ACT_COUNT] = {
     "Confirm / advance", "Back / cancel", "Hide dialogue", "History", "Rollback",
@@ -156,8 +156,8 @@ lv_obj_t *screen(const char *title, const hint *h, int n)
 static void build(void)
 {
     static const char *const titles[] = {
-        "游戏库", "游戏详情", "手柄设置", "游戏指南",
-        "布局", NULL, "通过 Wi-Fi 添加游戏", "正在解压游戏",
+        "Library", "Game details", "Controller settings", "How to play",
+        "Layout", NULL, "Add games over Wi-Fi", "Unpacking game",
     };
     static const struct { const hint *h; int n; } footer[] = {
         { HINTS(lib_hints) }, { HINTS(detail_hints) }, { HINTS(remap_hints) },
@@ -173,7 +173,7 @@ static void build(void)
     if (g.screen == SCR_LIBRARY && !g.game_count)
         s = screen(titles[0], HINTS(empty_hints));
     else {
-        const char *title = g.screen == SCR_FTP && g.transfer_usb ? rsl_ui_tr("通过 USB 添加游戏") : titles[g.screen];
+        const char *title = g.screen == SCR_FTP && g.transfer_usb ? rsl_ui_tr("Add games over USB") : titles[g.screen];
         s = screen(g.screen == SCR_LIBRARY && g.layout == LAYOUT_ROW ? NULL : title,
                    footer[g.screen].h, footer[g.screen].n);
     }

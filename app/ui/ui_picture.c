@@ -77,12 +77,12 @@ void build_picture(lv_obj_t *s)
     u.shot_drawn = g.shot_gen;
 
     char buf[120];
-    snprintf(buf, sizeof buf, rsl_ui_tr("%s 的图片"), title_of(g.game));
+    snprintf(buf, sizeof buf, rsl_ui_tr("Picture for %s"), title_of(g.game));
     lv_obj_t *t = label(u.head, f_l, TEXT, buf);
     lv_obj_set_width(t, 760);
     lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
     u.shot_text = label(u.chips, f_m, TEXT, "");
-    u.note = rsl_ui_tr("方向键/触屏拖动调整位置 · L/R 缩放 · X 重置 · A 保存");
+    u.note = rsl_ui_tr("D-Pad / drag to pan · L/R to zoom · X reset · A save");
     update_picture();
 }
 

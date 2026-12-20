@@ -331,10 +331,10 @@ class ImporterTest(unittest.TestCase):
         # (the suggestion text itself is translated; the key above is the assertion)
         with mock.patch.object(recompile, "UNRPYC", self.path("none", "unrpyc.py")):
             code, _, err = self.run_cli(orphan, "--decompile")   # --recompile is implied
-        self.assertIn("未找到 unrpyc", err)
+        self.assertIn("unrpyc not found", err)
         with mock.patch.dict(os.environ, {"PATH": self.path("empty")}):
             code, _, err = self.run_cli(orphan, "--decompile", "--decompiler", "rpycdec")
-        self.assertIn("未找到 rpycdec", err)
+        self.assertIn("rpycdec not found", err)
         code, _, err = self.run_cli(orphan, "--decompile", "--decompiler", "rpycdec",
                                     "--rpycdec-python", self.path("nopython"))
         self.assertIn("--decompile: cannot run", err)
@@ -444,8 +444,8 @@ class ImporterTest(unittest.TestCase):
                 self.assertEqual((m["status"], m["recompile"], m["decompiled"]),
                                  ("experimental", True, ["chapters/one.rpy", "script.rpy"]))
                 self.assertEqual((m["files"]["rpy"], m["files"]["rpyc"]), (3, 0))
-                self.assertIn("with %s (chapters/one.rpy, script.rpy). Decompiled scripts may differ" % tool,
-                              "\n".join(m["warnings"]))
+                self.assertIn("%s decompiled 2 scripts without .rpy sources "
+                              "(chapters/one.rpy, script.rpy)" % tool, "\n".join(m["warnings"]))
 
     def test_files_beside_game_are_exported(self):
         """DDLC keeps characters/*.chr beside game/ and opens them as
@@ -464,7 +464,7 @@ class ImporterTest(unittest.TestCase):
         out = self.path("sd")
         code, stdout, err = self.run_cli(src, "--out", out)
         self.assertEqual(code, 0, err)
-        self.assertIn("2 个文件随 game/ 位于游戏文件夹中（characters/monika.chr, characters/sayori.chr）",
+        self.assertIn("2 files sit in the game folder beside game/ (characters/monika.chr, characters/sayori.chr)",
                       stdout)
         dest = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest")
         self.assertEqual(sorted(os.listdir(dest)), ["characters", "game", "manifest.json"])
@@ -618,7 +618,7 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(m["status"], "experimental", "warnings do not block")
         text = "\n".join(m["warnings"])
         self.assertIn("native code that cannot load on the Switch: python-packages/fast.pyd", text)
-        self.assertIn("python-packages present", text)
+        self.assertIn("python-packages is present", text)
         self.assertIn("1 files with non-ASCII names", text)
         self.assertIn("Ren'Py cannot play MIDI: theme.mid", text)
 
@@ -882,8 +882,8 @@ class ImporterTest(unittest.TestCase):
         with mock.patch.object(media, "find_tool", return_value=None):
             code, stdout, err = self.run_cli(src)
             self.assertEqual(code, 0, err)
-            self.assertIn("无法从 gui/main_menu.png 生成 封面", stdout)
-            self.assertIn("图片： 无", stdout)
+            self.assertIn("no cover from gui/main_menu.png", stdout)
+            self.assertIn("Pictures: none", stdout)
             code, _, err = self.run_cli(src, "--cover", self.path("poster.png"))
             self.assertEqual(code, 1)
             self.assertIn("FFmpeg is needed", err)
@@ -1290,9 +1290,9 @@ class SwitchFtpTest(unittest.TestCase):
             "New Game": ("missing", "new-game"), "By Hand": ("unknown", "by-hand"),
             "Gone Game": ("only", "gone"), "Notes": ("unreadable", None)})
         why = {r["title"]: r["why"] for r in rows}
-        self.assertEqual(why["Changed Game"], ["1 个脚本或压缩包不同：script.rpyc"])
-        self.assertEqual(why["Grown Game"], ["文件夹中有 5 个文件，游戏库记录的来源有 4 个", "文件夹中多 1 个字节"])
-        self.assertEqual(why["Old Game"], ["游戏库中的副本来自 Old"])
+        self.assertEqual(why["Changed Game"], ["1 scripts or archives differ: script.rpyc"])
+        self.assertEqual(why["Grown Game"], ["5 files in the folder, 4 in the library", "1 byte more in the folder"])
+        self.assertEqual(why["Old Game"], ["the library copy came from Old"])
         self.assertEqual([r["state"] for r in rows][:2], ["different", "different"], "differences first")
         self.assertEqual(imp.compare(col, self.URL), rows, "the same over FTP")
 

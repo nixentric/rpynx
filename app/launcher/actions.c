@@ -58,7 +58,7 @@ static void menu_action(rsl_action a)
         switch (g.menu_sel) {
         case MENU_FTP: open_ftp(); break;
         case MENU_MTP: open_mtp(); break;
-        case MENU_REMAP: open_remap(GLOBAL_CFG, rsl_ui_tr("全局"), false, SCR_LIBRARY); break;
+        case MENU_REMAP: open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY); break;
         case MENU_LAYOUT:
             go(SCR_LAYOUT);
             g.sel = m.layout_col = g.layout;
@@ -122,7 +122,7 @@ static void library_action(rsl_action a)
         break;
     case RSL_ACT_HIDE_UI:
         if (g.info[g.sel].is_zip) {
-            status(ST_INFO, rsl_ui_tr("请先解压此游戏后再设置封面或手柄。"));
+            status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
             break;
         }
         m.lib_sel = g.sel;
@@ -171,11 +171,11 @@ static void layout_action(rsl_action a)
         } else if (preset) {
             ui_accent_preset(s - SET_PRESET, &rgb, &name);
             g.accent = rgb;
-            status(ST_OK, rsl_ui_tr("强调色：%s。"), name);
+            status(ST_OK, rsl_ui_tr("Accent colour: %s."), name);
         } else {
             g.accent = ui_hue_color(g.accent_hue);
             m.accent_dirty = false;
-            status(ST_OK, rsl_ui_tr("强调色：自定义，色相 %d。"), g.accent_hue);
+            status(ST_OK, rsl_ui_tr("Accent colour: custom, hue %d."), g.accent_hue);
         }
         save_settings();
         break;
@@ -234,7 +234,7 @@ static void on_action(rsl_action a)
             if (g.sel == DETAIL_LAUNCH)
                 launch(g.game);
             else if (g.info[g.game].is_zip)
-                status(ST_INFO, rsl_ui_tr("请先解压此游戏后再设置封面或手柄。"));
+                status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
             else if (g.sel == DETAIL_SHORTCUT)
                 create_shortcut(g.game);
             else if (g.sel == DETAIL_CONTROLS)
@@ -333,10 +333,10 @@ void frame(float dt)
         const rsl_event *e = &g.in.events[i];
         if (e->type == RSL_EV_EMERGENCY) {
             rsl_log("emergency combo: default controls restored");
-            open_remap(GLOBAL_CFG, rsl_ui_tr("全局"), false, SCR_LIBRARY);
+            open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY);
             g.edit = g.in.cfg;
             g.edit_dirty = true;
-            status(ST_BAD, rsl_ui_tr("紧急重置：已启用默认控制。按 + 保存。"));
+            status(ST_BAD, rsl_ui_tr("Emergency reset: default controls are active. Press + to save them."));
         } else if (e->type != RSL_EV_ACTION_UP && g.capture < 0) {
             on_action(e->action);
         }
