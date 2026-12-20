@@ -47,7 +47,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 # `make runtime` needs `make python` (static CPython in build/python/dist) first.
 PROGRAM		?=	loader
 APP_AUTHOR	:=	rpynx contributors
-APP_VERSION	:=	0.1.0
+APP_VERSION	:=	0.2.0
 DATA		:=
 PYDIST		:=	$(CURDIR)/build/python/dist
 RENPYDIST	:=	$(CURDIR)/build/renpy/dist
