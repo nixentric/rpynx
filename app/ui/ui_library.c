@@ -12,8 +12,10 @@ static const char *const menu_text[MENU_COUNT][2] = {
     { "Add games over Wi-Fi", "Receive games from the importer" },
     { "Add games over USB", "Receive games from the desktop importer over MTP" },
     { "Controller settings", "Buttons, sticks, repeat speed" },
+    { "Controller test", "Buttons and mapping: live" },
     { "Layout", NULL },   /* subtitle: the current settings */
     { "How to play", "Buttons, full memory, adding games" },
+    { "Diagnostics", "Memory, SD, runtime and log" },
     { "Exit to the Homebrew Menu", "Close the loader" },
 };
 

@@ -156,11 +156,12 @@ lv_obj_t *screen(const char *title, const hint *h, int n)
 static void build(void)
 {
     static const char *const titles[] = {
-        "Library", "Game details", "Controller settings", "How to play",
-        "Layout", NULL, "Add games over Wi-Fi", "Unpacking game",
+        "Library", "Game details", "Controller settings", "Controller test",
+        "Diagnostics", "How to play", "Layout", NULL, "Add games over Wi-Fi", "Unpacking game",
     };
     static const struct { const hint *h; int n; } footer[] = {
         { HINTS(lib_hints) }, { HINTS(detail_hints) }, { HINTS(remap_hints) },
+        { HINTS(remap_hints) }, { HINTS(empty_hints) },
         { HINTS(help_hints) }, { HINTS(layout_hints) }, { HINTS(picture_hints) },
         { HINTS(ftp_hints) }, { HINTS(unpack_hints) },
     };
@@ -181,6 +182,8 @@ static void build(void)
     case SCR_LIBRARY: build_library(s); break;
     case SCR_DETAIL: build_detail(s); break;
     case SCR_REMAP: build_remap(s); break;
+    case SCR_TEST: build_test(s); break;
+    case SCR_DIAG: build_diag(s); break;
     case SCR_HELP: build_help(s); break;
     case SCR_LAYOUT: build_layout(s); break;
     case SCR_PICTURE: build_picture(s); break;
@@ -248,6 +251,8 @@ void ui_update(void)
             row_info();
         break;
     case SCR_REMAP: update_remap(); break;
+    case SCR_TEST: update_test(); break;
+    case SCR_DIAG: update_diag(); break;
     case SCR_LAYOUT: update_layout(); break;
     case SCR_PICTURE: update_picture(); break;
     case SCR_FTP: update_ftp(); break;

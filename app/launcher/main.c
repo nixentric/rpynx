@@ -264,8 +264,12 @@ int main(int argc, char **argv)
     u64 total = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     g.mem_total = total;
+    g.mem_used = total;
     g.full_memory = full_memory();
+    g.applet_type = applet_type_str();
     g.mode = mode_str();
+    g.pad_desc = pad_desc();
+    g.pad_connected = padIsConnected(&m.pad);
     g.runtime_found = stat(RUNTIME_NRO, &st) == 0;
     g.capture = -1;
     load_settings();

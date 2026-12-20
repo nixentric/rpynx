@@ -21,14 +21,14 @@
 #define RUNTIME_NRO ROOT "/runtimes/renpy-runtime.nro"
 #define MAX_GAMES   64
 
-typedef enum { SCR_LIBRARY, SCR_DETAIL, SCR_REMAP, SCR_HELP, SCR_LAYOUT, SCR_PICTURE,
+typedef enum { SCR_LIBRARY, SCR_DETAIL, SCR_REMAP, SCR_TEST, SCR_DIAG, SCR_HELP, SCR_LAYOUT, SCR_PICTURE,
                SCR_FTP, SCR_UNPACK } screen_id;
 
 /* Rows of the controller settings screen: one per action, then these. */
 enum { ROW_DEADZONE = RSL_ACT_COUNT, ROW_SPEED, ROW_ACCEL, ROW_DELAY, ROW_INTERVAL,
        ROW_STICKS, ROW_CURSOR_VIS, ROW_COUNT };
 
-enum { MENU_FTP, MENU_MTP, MENU_REMAP, MENU_LAYOUT, MENU_HELP, MENU_EXIT, MENU_COUNT };   /* + menu */
+enum { MENU_FTP, MENU_MTP, MENU_REMAP, MENU_TEST, MENU_LAYOUT, MENU_HELP, MENU_DIAG, MENU_EXIT, MENU_COUNT };   /* + menu */
 enum { LAYOUT_ROW, LAYOUT_GRID, LAYOUT_COUNT };   /* library layouts, docs/LOADER_UI.md */
 /* Layout page (+ menu): the library layouts, the accent colour presets,
  * then the custom hue row. */
@@ -102,6 +102,9 @@ typedef struct {
     int capture;                   /* action being captured, -1 if none */
     uint32_t capture_deadline;
 
+    char evlog[8][40];             /* controller test: recent events */
+    int evcount;
+
     /* Picture page (Change picture on the details): zoom/pan preview of the
      * game's cover artwork (1280 x 720 XRGB8888); NULL off the page. */
     uint32_t *shot;                /* pixels, XRGB8888 (B,G,R,X), shot_w x shot_h; NULL off the page */
@@ -118,10 +121,10 @@ typedef struct {
     rsl_unpack_status unpack;      /* ZIP unpack worker state */
 
     /* Facts about the console, filled in by main.c. */
-    bool sd_ok, full_memory, runtime_found;
+    bool sd_ok, full_memory, pad_connected, runtime_found;
     rsl_load_result global_load;
-    const char *mode;
-    uint64_t mem_total;
+    const char *applet_type, *mode, *pad_desc;
+    uint64_t mem_used, mem_total;
 } loader_state;
 
 extern loader_state g;

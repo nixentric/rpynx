@@ -24,6 +24,16 @@ void status(status_kind kind, const char *fmt, ...)
     rsl_log("%s", g.status);
 }
 
+const char *pad_desc(void)
+{
+    u32 s = padGetStyleSet(&m.pad);
+    return s & HidNpadStyleTag_NpadHandheld ? "Handheld" :
+           s & HidNpadStyleTag_NpadFullKey ? "Pro Controller" :
+           s & HidNpadStyleTag_NpadJoyDual ? "Joy-Con pair" :
+           s & HidNpadStyleTag_NpadJoyLeft ? "Left Joy-Con" :
+           s & HidNpadStyleTag_NpadJoyRight ? "Right Joy-Con" : "Controller";
+}
+
 /* Every screen opens with its first item focused. */
 void go(screen_id s)
 {
@@ -59,12 +69,14 @@ static void menu_action(rsl_action a)
         case MENU_FTP: open_ftp(); break;
         case MENU_MTP: open_mtp(); break;
         case MENU_REMAP: open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY); break;
+        case MENU_TEST: go(SCR_TEST); break;
         case MENU_LAYOUT:
             go(SCR_LAYOUT);
             g.sel = m.layout_col = g.layout;
             m.accent_col = SET_PRESET;
             break;
         case MENU_HELP: go(SCR_HELP); break;
+        case MENU_DIAG: go(SCR_DIAG); break;
         default: m.quit = true; break;
         }
         break;
@@ -265,6 +277,19 @@ static void on_action(rsl_action a)
             go_library();
         }
         break;
+    case SCR_TEST:
+        if (a == RSL_ACT_BACK)
+            go_library();
+        break;
+    case SCR_DIAG:
+        if (a == RSL_ACT_CONFIRM && g.sel == 0) {
+            /* Run Python self-test placeholder: the fork added --launch and the
+             * forwarder; the self-test is best run from the runtime NRO directly. */
+            status(ST_INFO, "Run the runtime NRO from the Homebrew Menu for a self-test.");
+        } else if (a == RSL_ACT_BACK) {
+            go_library();
+        }
+        break;
     case SCR_FTP:
         if (g.dialog_open) {   /* "game arrived": left/right, A uses, B sends another */
             if (a == RSL_ACT_LEFT)
@@ -288,7 +313,8 @@ static void on_action(rsl_action a)
 }
 
 /* A tap on the touchscreen: the item is focused, then confirmed (a guide
- * card is only focused); a footer hint does its action. */
+ * card is only focused); a footer hint does its action. The controller
+ * test is left by holding B, which a tap cannot do: its hint leaves at once. */
 static void tap(int a, int item)
 {
     if (item >= 0) {
@@ -301,8 +327,20 @@ static void tap(int a, int item)
         if (g.screen == SCR_HELP)
             return;
     }
-    if (a >= 0)
+    if (g.screen == SCR_TEST && a == RSL_ACT_BACK)
+        go_library();
+    else if (a >= 0)
         on_action(a);
+}
+
+static void log_event(const rsl_event *e)
+{
+    static const char *const kind[] = { "down  ", "up    ", "repeat", "EMERGENCY" };
+    if (g.evcount == 8) {
+        memmove(g.evlog[0], g.evlog[1], sizeof g.evlog[0] * 7);
+        g.evcount = 7;
+    }
+    snprintf(g.evlog[g.evcount++], sizeof g.evlog[0], "%s %s", kind[e->type], ui_action_name(e->action));
 }
 
 void frame(float dt)
@@ -314,6 +352,8 @@ void frame(float dt)
         rsl_log("controller change: style 0x%x -> 0x%x", (unsigned)m.pad_sig, (unsigned)sig);
         m.pad_sig = sig;
         m.reset_pending = true;
+        g.pad_connected = padIsConnected(&m.pad);
+        g.pad_desc = pad_desc();
     }
     if (m.reset_pending) {
         m.reset_pending = false;
@@ -323,6 +363,10 @@ void frame(float dt)
     rsl_input_update(&g.in, &g.raw, g.now, dt);
     if (g.in.event_count || g.in.pressed_buttons || g.raw.touching)
         m.last_input = g.now;
+    if (g.screen == SCR_TEST && g.raw.touching) {
+        g.in.cursor_x = g.raw.touch_x / 1280.0f;
+        g.in.cursor_y = g.raw.touch_y / 720.0f;
+    }
     /* Before the event loop: a capture started by this frame's confirm press
      * must not capture that same press. A completed capture clears this
      * frame's events, so the captured button does not also act as a UI key. */
@@ -331,6 +375,8 @@ void frame(float dt)
 
     for (int i = 0; i < g.in.event_count; i++) {
         const rsl_event *e = &g.in.events[i];
+        if (g.screen == SCR_TEST)
+            log_event(e);
         if (e->type == RSL_EV_EMERGENCY) {
             rsl_log("emergency combo: default controls restored");
             open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY);

@@ -40,6 +40,7 @@ extern struct launcher m;
 
 /* actions.c */
 void status(status_kind kind, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+const char *pad_desc(void);
 void go(screen_id s);
 void go_library(void);
 void frame(float dt);
