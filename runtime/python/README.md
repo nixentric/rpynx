@@ -70,7 +70,8 @@ _elementtree _codecs_{cn,hk,iso2022,jp,kr,tw} _multibytecodec unicodedata fcntl 
 _socket _multiprocessing atexit faulthandler posix _signal _tracemalloc _codecs _collections
 errno _io itertools _sre _thread time _typing _weakref _abc _functools _locale _operator
 _stat _symtable _imp _ast _tokenize gc _string`, plus `_rslnx` from the runtime
-(`memory()`, `applet_type()`).
+(`memory()`, `applet_type()`, `input_poll()`, `cursor_visible()`, `wait_event()`,
+`keyboard()`; see `runtime/rslnx.c`).
 
 Not available, and what it means for games:
 
@@ -90,9 +91,11 @@ Not available, and what it means for games:
   unresolved symbols.
 - [Certain] With only `python312.zip` on the path, `selftest.py` passes on the identical
   host CPython 3.12.8 (Linux arm64). That validates the zip and the test, not Horizon.
-- **HARDWARE UNVERIFIED:**
-  - interpreter start-up on the console;
-  - threads, the filesystem on `sdmc:`, `os.urandom`, time;
-  - memory in applet and application mode.
-
-  See `docs/HARDWARE_TESTS.md` H21–H25.
+- [Hardware] On the console the self-test (see `docs/HARDWARE_TESTS.md` H21–H25) has run
+  and been recorded in `BUILD_STATUS.md`. The core checks — interpreter start-up, the
+  required imports, threads, `os.urandom`, time, memory and filesystem on `sdmc:` — passed.
+  One platform limit remains: non-ASCII file names on the SD card (run 20), below.
+- **Known limitation (hardware):** the SD card driver parses names as Shift-JIS below
+  libnx, so a non-ASCII name can only be created when its UTF-8 bytes are also valid
+  Shift-JIS, and directory listings omit non-ASCII entries. The importer works around this
+  by packing such files into `rsl-nonascii.rpa`.

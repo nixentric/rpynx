@@ -24,8 +24,9 @@ scripts/build.sh runtime
 | Cython | 3.2.4 (the version in Ren'Py's `uv.lock`) | PyPI sdist, run in pure-Python mode |
 
 Ren'Py is MIT-licensed. Its `LICENSE.txt` notes that parts are derived from LGPL code, and the
-runtime also links FFmpeg statically. A distributed `.nro` must therefore meet the LGPL
-(offer the objects for relinking). This is not done yet; see "Known limitations".
+runtime also links FFmpeg statically. devkitPro's `switch-ffmpeg` is built with `--enable-gpl`,
+so the runtime `.nro` as a whole falls under the GPL (version 2 or later); the release workflow
+ships the corresponding source. See "Known limitations".
 
 ## How the build works (`build.sh`)
 
@@ -34,7 +35,8 @@ runtime also links FFmpeg statically. A distributed `.nro` must therefore meet t
 2. **Compile the native modules.** `build_modules.py` reads the module list from Ren'Py's
    `src/Setup` and compiles every source with devkitA64. Each Cython init function is
    renamed with `-DPyInit_<name>=PyInit_<dotted_name>`. It then generates an inittab that
-   registers the 60 modules under their dotted names. The scheme matches renpy-build's
+   registers the modules (all of Ren'Py's own, minus the two excluded below) under their
+   dotted names. The scheme matches renpy-build's
    `librenpy` task (MIT), reimplemented. Output: `build/renpy/dist/lib/librenpy.a`.
 3. **Stage the engine for RomFS.** `stage_engine.py` copies `renpy.py` and `renpy/`, then
    the overlays (`runtime/compatibility`, `runtime/renpy/boot`). It writes unchecked-hash
@@ -110,9 +112,11 @@ arrive twice, and with SDL's position-based A/B naming.
 
 ## Verified
 
-- [Certain] All 60 native modules compile, and the runtime links with no unresolved symbols.
-- [Certain] **Desktop integration test, 24/24 PASS**
-  (`tests/integration/renpy_desktop/run.sh`). Setup:
+- [Certain] Every native module Ren'Py's `src/Setup` lists compiles (minus the two excluded
+  below), and the runtime links with no unresolved symbols.
+- [Certain] **Desktop integration test: 24/24 PASS** (`tests/integration/renpy_desktop/run.sh`).
+  The script records one result per scenario step, so the "24" tracks the current step list
+  in `scenario.py`; the pass/fail output is authoritative. Setup:
   - the official Ren'Py 8.5.3 Linux ARM SDK, run headless with Xvfb + Mesa llvmpipe and the
     `gles2` renderer;
   - started through `switch_main.py` and `rsl_bridge.py`;
@@ -122,8 +126,11 @@ arrive twice, and with SDL's position-based A/B naming.
 
   This verifies the Python boot code and the bridge against the real engine. It runs no
   Switch code.
-- **HARDWARE UNVERIFIED:** everything native to the Switch, i.e. engine start-up, GLES on
-  nouveau, audio, video, performance and memory. See `docs/HARDWARE_TESTS.md` H26–H35.
+- [Hardware] On the console, Ren'Py 8.5.3 has started and played games (see
+  `BUILD_STATUS.md` and `docs/HARDWARE_TESTS.md` H26–H35): engine start-up, GLES 3.2 on
+  nouveau, audio, video, exit back to the loader, and several games in one process. Items
+  still tracked on real hardware (docked mode, some reliability cases) are listed in
+  `BUILD_STATUS.md`.
 
 ## Known limitations
 
@@ -131,6 +138,9 @@ arrive twice, and with SDL's position-based A/B naming.
 - Ren'Py sees the Switch as Linux (`renpy.linux`); screens use the `pc` variant.
 - If a game ships `.rpy` files whose `.rpyc` are missing or stale, Ren'Py writes new `.rpyc`
   files into the game folder, as it does on desktop.
-- The loader overlay (L-stick press) only shows a notice; it is Milestone 6.
+- The loader overlay (L-stick press) only shows a notice; the full in-game overlay is not built.
 - The virtual cursor stays visible during D-pad play until Ren'Py's mouse-hide timeout (30 s).
-- LGPL relinking materials are not produced yet.
+- Licensing: because the runtime statically links devkitPro's `switch-ffmpeg` 7.1, built with
+  `--enable-gpl`, the runtime binary is under the GPL (version 2 or later). The release
+  workflow ships this repository's source at the tag together with FFmpeg's source; see
+  `.github/workflows/release.yml`. Ren'Py's own MIT and LGPL-derived parts still apply.

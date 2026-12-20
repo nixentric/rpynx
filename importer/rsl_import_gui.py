@@ -18,6 +18,8 @@ import threading
 import time
 
 import rsl as imp
+from rsl.i18n import tr
+from rsl.mtp import devices as mtp_devices
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rsl_import_gui.html")
 MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".bmp": "image/bmp", ".png": "image/png"}
@@ -65,9 +67,13 @@ class Api:
             seven = imp.seven_zip()
         except imp.Refused:
             seven = None
+        # The decompilers are embedded in the packaged program (build_app.py); from
+        # source, unrpyc comes from fetch.sh and rpycdec from the PATH.
+        frozen = getattr(sys, "frozen", False)
+        rpycdec = imp.bundled_tool("rpycdec") if frozen else imp.find_tool(("rpycdec",))
         return {"7-Zip": bool(seven), "ffprobe": bool(imp.find_tool(imp.FFPROBE)),
                 "ffmpeg": bool(imp.find_tool(imp.FFMPEG)), "unrpyc": bool(imp.find_unrpyc()),
-                "rpycdec": bool(imp.find_tool(("rpycdec",)))}
+                "rpycdec": bool(rpycdec)}
 
     def sd_cards(self):
         """Mounted drives that already have a switch/ folder: likely the Switch's SD card."""
@@ -77,16 +83,22 @@ class Api:
             roots = sorted(glob.glob("/Volumes/*") + glob.glob("/media/*/*") + glob.glob("/run/media/*/*"))
         return [r for r in roots if os.path.isdir(os.path.join(r, "switch"))]
 
+    def mtp_devices(self):
+        try:
+            return mtp_devices()
+        except imp.ERRORS as e:
+            return {"error": str(e)}
+
     def pick(self, kind):
         """A native dialog: kind is "folder", "archive", "image", "sd", "tools" or "collection"
         (a folder of games to compare). Returns a path or None."""
         import webview
         if kind == "archive":
             chosen = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=(
-                "Game archives (*.zip;*.7z;*.rar)", "All files (*.*)"))
+                tr("Game archives (*.zip;*.7z;*.rar)"), tr("All files (*.*)")))
         elif kind == "image":
             chosen = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=(
-                "Pictures (*.png;*.jpg;*.jpeg;*.webp;*.bmp)", "All files (*.*)"))
+                tr("Pictures (*.png;*.jpg;*.jpeg;*.webp;*.bmp)"), tr("All files (*.*)")))
         else:
             chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         path = chosen[0] if chosen else None
@@ -103,24 +115,26 @@ class Api:
             return {"error": str(e)}
         for game_id, m in found:
             try:
-                text = imp.report(m) if m else "No manifest.json: copied by hand, or not by this importer."
+                text = imp.report(m) if m else tr("No manifest.json: copied by hand, or not by this importer.")
             except (KeyError, TypeError, AttributeError):   # an older or hand-edited manifest
                 text = json.dumps(m, indent=2, ensure_ascii=False)
             games.append({"id": game_id, "manifest": m, "report": text})
         return {"games": games, "root": imp.games_dir(sd)}
 
-    def analyze(self, source, optimize=False, recompile=False, game_id="", decompile=""):
+    def analyze(self, source, optimize=False, recompile=False, game_id="", decompile="", unrpa=False,
+                precompile=False):
         """decompile: "", or the rsl_import.DECOMPILERS tool the page's Decompile option chose."""
         game_id = (game_id or "").strip()
         if game_id and imp.make_id(game_id) != game_id:
-            return {"error": "Game id: use lowercase a-z, 0-9 and '-' only (try %r)." % imp.make_id(game_id)}
+            return {"error": tr("Game id: use lowercase a-z, 0-9 and '-' only (try %r).") % imp.make_id(game_id)}
         self._loaded = None
         self._drop_tmp()
         self._tmp = tempfile.mkdtemp(prefix="rsl-import-")
         try:
-            loaded = imp.load(source, self._tmp, game_id or None, recompile, optimize, decompile or None)
+            loaded = imp.load(source, self._tmp, game_id or None, recompile, optimize, decompile or None,
+                              unrpa=unrpa, precompile=precompile is True)
             self._warnings, self._chosen = list(loaded[0]["warnings"]), {}
-            self._art = imp.make_art(*loaded[:3], self._tmp)
+            self._art = imp.make_art(*loaded[:3], self._tmp, extra=loaded[3])
         except (imp.Refused, OSError) as e:
             return {"error": str(e)}
         self._loaded = loaded
@@ -134,12 +148,12 @@ class Api:
         """The analysed game's cover from a picture the user chose; used by the next
         export."""
         if not self._loaded:
-            return {"error": "Analyze a game first."}
+            return {"error": tr("Analyze a game first.")}
         m = self._loaded[0]
         chosen, before = dict(self._chosen, **{key: image}), list(m["warnings"])
         m["warnings"][:] = self._warnings   # make_art notes the menu art's problems again
         try:
-            self._art = imp.make_art(*self._loaded[:3], self._tmp, **chosen)
+            self._art = imp.make_art(*self._loaded[:3], self._tmp, extra=self._loaded[3], **chosen)
         except (imp.Refused, OSError) as e:   # refused before it changed a picture or the manifest
             m["warnings"][:] = before
             return {"error": str(e)}
@@ -163,9 +177,9 @@ class Api:
 
     def export(self, sd, replace=False):
         if not self._loaded:
-            return {"error": "Analyze a game first."}
+            return {"error": tr("Analyze a game first.")}
         if not sd:
-            return {"error": "Choose where to export first."}
+            return {"error": tr("Choose where to export first.")}
         manifest, gamedir, files, extra = self._loaded
         last = [0.0]
 
@@ -181,8 +195,8 @@ class Api:
             try:
                 dest = imp.export(manifest, gamedir, files, sd, replace, extra, progress, self._art)
             except Cancelled:
-                return {"error": "Export cancelled. The %s is as it was before." % (
-                    "Switch" if imp.is_ftp(sd) else "SD card")}
+                return {"error": tr("Export cancelled. The %s is as it was before.") % (
+                    "Switch" if imp.is_ftp(sd) else tr("SD card"))}
             except imp.ERRORS as e:
                 return {"error": str(e)}
         return {"dest": dest, "manifest": manifest, "report": imp.report(manifest)}   # notes failed re-encodes
@@ -198,7 +212,7 @@ class Api:
     def compare(self, folder, sd):
         """Read-only: the games in folder against the target's library."""
         if not sd:
-            return {"error": "Choose a target first."}
+            return {"error": tr("Choose a target first.")}
 
         def progress(done, total, name):
             if self._cancel.is_set():
@@ -210,7 +224,7 @@ class Api:
             try:
                 return {"rows": imp.compare(folder, sd, progress)}
             except Cancelled:
-                return {"error": "Comparison cancelled."}
+                return {"error": tr("Comparison cancelled.")}
             except imp.ERRORS as e:
                 return {"error": str(e)}
 
@@ -240,8 +254,8 @@ def main():
         import webview
         from webview.dom import DOMEventHandler
     except ImportError:
-        sys.exit("The window needs pywebview: python3 -m pip install pywebview\n"
-                 "(the command line needs nothing: python3 importer/rsl_import.py --help)")
+        sys.exit(tr("The window needs pywebview: python3 -m pip install pywebview\n"
+                 "(the command line needs nothing: python3 importer/rsl_import.py --help)"))
     if imp.WINDOWS:
         try:
             import ctypes
@@ -250,7 +264,7 @@ def main():
             pass
     api = Api()
     with open(PAGE, encoding="utf-8") as f:
-        window = webview.create_window("rpynx importer", html=f.read(), js_api=api,
+        window = webview.create_window(tr("rpynx importer"), html=f.read(), js_api=api,
                                        width=1080, height=780, min_size=(820, 600))
     api._window = window
     if sys.platform == "darwin":

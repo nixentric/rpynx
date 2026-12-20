@@ -1,4 +1,5 @@
 """Ren'Py .rpa archives: reading a standard index as plain data (never unpickled), and writing one."""
+from .i18n import tr
 import os
 import pickle
 import pickletools
@@ -36,7 +37,7 @@ def plain_pickle(data):
     for op, arg, _ in pickletools.genops(data):
         n = op.name
         if n not in _PLAIN:
-            raise ValueError("pickle opcode %s is not plain data" % n)
+            raise ValueError(tr("pickle opcode %s is not plain data") % n)
         if n in ("PROTO", "FRAME"):
             continue
         if n == "STOP":
@@ -75,7 +76,7 @@ def plain_pickle(data):
             stack.append(memo[arg])
         else:   # ints, strings, bytes
             stack.append(arg)
-    raise ValueError("pickle has no STOP")
+    raise ValueError(tr("pickle has no STOP"))
 
 
 def rpa_index(path):
@@ -90,16 +91,19 @@ def rpa_index(path):
         else:
             return None
         f.seek(offset)
-        raw = zlib.decompressobj().decompress(f.read(), MAX_RPA_INDEX)
+        stream = zlib.decompressobj()
+        raw = stream.decompress(f.read(MAX_RPA_INDEX + (1 << 20)), MAX_RPA_INDEX + 1)
+        if len(raw) > MAX_RPA_INDEX or not stream.eof:
+            raise ValueError(tr("Archive index is too large or incomplete"))
     index, size, out = plain_pickle(raw), os.path.getsize(path), {}
     for name, parts in index.items():
         if not isinstance(name, str) or not parts:
-            raise ValueError("bad index entry %r" % (name,))
+            raise ValueError(tr("bad index entry %r") % (name,))
         o, n = parts[0][0] ^ key, parts[0][1] ^ key
         prefix = parts[0][2] if len(parts[0]) > 2 else b""
         prefix = prefix.encode("latin-1") if isinstance(prefix, str) else prefix
         if o < 0 or n < 0 or o + n > size:
-            raise ValueError("entry %r lies outside the archive" % name)
+            raise ValueError(tr("entry %r lies outside the archive") % name)
         out[name.replace("\\", "/")] = (o, n, prefix)
     return out
 
@@ -138,20 +142,20 @@ def archive_media(gamedir, files, workdir, warnings):
     plus the archives whose contents cannot be checked."""
     loose = {r for r, _ in files}
     media, locked = {}, []
-    for rpa in [r for r in sorted(loose) if r.lower().endswith(".rpa")]:
+    for rpa in [r for r in sorted(loose) if r.lower().endswith(".rpa") and not r.startswith("../")]:
         try:
             index = rpa_index(os.path.join(gamedir, rpa))
         except (ValueError, zlib.error, OSError, KeyError, IndexError, TypeError) as e:
-            locked.append("%s (index not plain data: %s)" % (rpa, e))
+            locked.append(tr("%s (index not plain data: %s)") % (rpa, e))
             continue
         if index is None:
-            locked.append("%s (custom format)" % rpa)
+            locked.append(tr("%s (custom format)") % rpa)
             continue
         for name, entry in index.items():
             try:
                 member_parts(name)
             except Refused:
-                warnings.append("archive %s has an unsafe name, skipped: %r" % (rpa, name))
+                warnings.append(tr("archive %s has an unsafe name, skipped: %r") % (rpa, name))
                 continue
             if name.lower().endswith(VIDEO_EXTS + IMAGE_EXTS) and name not in loose:
                 media[name] = (rpa,) + entry
@@ -178,3 +182,46 @@ def extract_member(gamedir, member, target):
                 break
             dst.write(chunk)
             left -= len(chunk)
+
+
+def extract_rpas(gamedir, files, workdir, warnings):
+    """--unrpa: every .rpa's members as loose files, beside copies of the loose files,
+    in workdir/unrpa/game - a staged game folder that the rest of the import then works
+    from, so scripts a Python 2 game shipped inside an archive (Steam's DDLC) become
+    decompilable and the export holds no archives at all. The source is never written.
+    Member names are validated (member_parts) and bounded (check_sizes); the indexes are
+    read as plain data. Returns (staged gamedir, [(rel, size)])."""
+    from .archives import check_sizes, member_parts
+    from .common import make_id  # noqa: F401  (keep imports local: rpa stays loader-free)
+
+    staged = os.path.join(workdir, "unrpa", "game")
+    os.makedirs(staged, exist_ok=True)
+    loose, rpas = [], []
+    for rel, size in files:
+        (rpas if rel.lower().endswith(".rpa") else loose).append((rel, size))
+    total = sum(size for _, size in loose)
+    count = len(loose)
+    for rel, size in rpas:
+        index = rpa_index(os.path.join(gamedir, rel))
+        if index is None:
+            raise Refused(tr("--unrpa: %s is an archive in a custom format and cannot be extracted") % rel)
+        check_sizes(count + len(index), total + sum(n for _, n, _ in index.values()))
+        for name in index:
+            member_parts(name)   # absolute paths, "..", Windows-invalid names
+        total += sum(n for _, n, _ in index.values())
+        count += len(index)
+    for rel, size in loose:
+        target = os.path.join(staged, *rel.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(gamedir, *rel.split("/")), target)
+    for rel, size in rpas:
+        index = rpa_index(os.path.join(gamedir, rel))
+        for name, (offset, length, prefix) in index.items():
+            extract_member(gamedir, (rel, offset, length, prefix),
+                           os.path.join(staged, *member_parts(name)))
+    new_files = []
+    for dirpath, _, filenames in os.walk(staged):
+        for name in filenames:
+            p = os.path.join(dirpath, name)
+            new_files.append((os.path.relpath(p, staged).replace(os.sep, "/"), os.path.getsize(p)))
+    return staged, sorted(new_files)

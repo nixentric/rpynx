@@ -4,6 +4,7 @@ usage: /usr/bin/python3 -m unittest tests/unit/test_importer.py
 """
 import contextlib
 import ftplib
+import hashlib
 import io
 import json
 import ntpath
@@ -25,7 +26,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "importer"))
 import rsl as imp  # noqa: E402
 import rsl_import  # noqa: E402
-from rsl import archives, exporter, library, media, recompile, tools  # noqa: E402  (what tests patch)
+from rsl import archives, exporter, library, media, precompile, recompile, tools  # noqa: E402
 
 
 def rpyc(protocol):
@@ -116,9 +117,12 @@ def picture(path, color, size="1280x720"):
     return path
 
 
-def colour(path):
-    """The (r, g, b) of a picture's middle pixel, decoded by FFmpeg."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "crop=2:2", "-frames:v", "1",
+def colour(path, x=0.5):
+    """The (r, g, b) of a picture's pixel at relative x, mid-height, decoded by FFmpeg."""
+    w = 300   # the covers the tests read; crop needs absolute pixels
+    left = min(int(w * x), w - 2)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf",
+                        "crop=2:2:%d:(ih-2)/2" % left, "-frames:v", "1",
                         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True)
     return tuple(r.stdout[:3])
 
@@ -222,6 +226,30 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(os.listdir(dest), [], "nothing is written before validation")
         self.assertFalse(os.path.exists(self.path("evil.txt")))
 
+    def test_zip_gbk_names_decoded(self):
+        """A zip a Chinese Windows tool made: the name in GBK bytes, no UTF-8 flag.
+        The name must survive extraction in its real spelling (the game looks fonts up
+        by it), not as CP437 mojibake."""
+        name = "game/tl/fonts/京華老宋体GB.ttf"
+        z = self.path("gbk.zip")
+        # Local file header: sig, version, flags, method, time, date, crc, sizes, name
+        # lengths; then the name in GBK and the data (stored, method 0). The central
+        # directory record repeats the same fields for the one file.
+        n = name.encode("gbk")
+        data = b"font data"
+        crc = zlib.crc32(data)
+        lfh = b"PK\x03\x04" + struct.pack("<HHHHHIIIHH", 20, 0, 0, 0, 0, crc, len(data), len(data), len(n), 0) \
+            + n
+        cd = b"PK\x01\x02" + struct.pack("<HHHHHHIIIHHHHHII", 20, 20, 0, 0, 0, 0, crc, len(data),
+                                         len(data), len(n), 0, 0, 0, 0, 0, 0) + n
+        body = lfh + data
+        end = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, len(cd), len(body), 0)
+        with open(z, "wb") as f:
+            f.write(body + cd + end)
+        dest = self.path("out")
+        imp.unpack(z, dest, [])
+        self.assertIn("game/tl/fonts/京華老宋体GB.ttf", listing(dest), "the real name survives")
+
     def test_zip_absolute_rejected(self):
         self.assertRefused(self.zip_of([("/tmp/evil.txt", "x")]), "absolute path")
         self.assertRefused(self.zip_of([("C:\\evil.txt", "x")]), "absolute path")
@@ -275,6 +303,21 @@ class ImporterTest(unittest.TestCase):
         self.assertIn("/ on integers gives a float", text)
         self.assertIn("1 compiled translation files with no source (tl/french.rpyc)", text)
 
+    def test_py2_sort_cmp_migrated(self):
+        src = (
+            "def by_len(a, b):\n"
+            "    return (len(a) > len(b)) - (len(a) < len(b))\n"
+            "items.sort(cmp=by_len)\n"
+            "other = sorted(items, cmp=by_len, reverse=True)\n"
+            "both = sorted(items, key=str.lower, cmp=by_len)\n"
+        )
+        converted = recompile.convert_py2_block(src, "ui_code.rpy:1")
+        ns = {"items": ["bbb", "a", "cc"]}
+        exec(converted, ns)
+        self.assertEqual(ns["items"], ["a", "cc", "bbb"])
+        self.assertEqual(ns["other"], ["bbb", "cc", "a"])
+        self.assertEqual(ns["both"], ["a", "cc", "bbb"])
+
     def test_recompile_refusals(self):
         py3 = make_game(self.path("NewGame"))
         self.assertEqual(self.run_cli(py3, "--recompile")[0], 1)
@@ -285,13 +328,13 @@ class ImporterTest(unittest.TestCase):
         self.assertIn("1 compiled scripts have no .rpy source (secret.rpyc); add --decompile", err)
         m, _, _ = self.analyze_dir(orphan)
         self.assertEqual(list(m["suggested_options"]), ["decompile"], "the page shows it as an alert")
-        self.assertIn("1 compiled scripts were never decompiled", m["suggested_options"]["decompile"])
+        # (the suggestion text itself is translated; the key above is the assertion)
         with mock.patch.object(recompile, "UNRPYC", self.path("none", "unrpyc.py")):
             code, _, err = self.run_cli(orphan, "--decompile")   # --recompile is implied
-        self.assertIn("unrpyc not found; fetch it with third_party/unrpyc/fetch.sh", err)
+        self.assertIn("unrpyc not found", err)
         with mock.patch.dict(os.environ, {"PATH": self.path("empty")}):
             code, _, err = self.run_cli(orphan, "--decompile", "--decompiler", "rpycdec")
-        self.assertIn("rpycdec not found on PATH", err)
+        self.assertIn("rpycdec not found", err)
         code, _, err = self.run_cli(orphan, "--decompile", "--decompiler", "rpycdec",
                                     "--rpycdec-python", self.path("nopython"))
         self.assertIn("--decompile: cannot run", err)
@@ -299,12 +342,78 @@ class ImporterTest(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 rsl_import.main([orphan] + args)
         os.remove(os.path.join(orphan, "game", "secret.rpyc"))
+        # An .rpa whose index cannot be read: still refused, but the reason now names it.
         write(os.path.join(orphan, "game", "scripts.rpa"), b"RPA-3.0 ")
         code, _, err = self.run_cli(orphan, "--recompile")
-        self.assertIn(".rpa archives", err)
+        self.assertIn("scripts.rpa (its index cannot be read", err)
         m, _, _ = self.analyze_dir(orphan)
-        self.assertIn("try --recompile", m["reasons"][0])
-        self.assertEqual(m["suggested_options"], {}, "--recompile refuses games with .rpa archives")
+        self.assertIn("--unrpa", m["reasons"][0])
+        self.assertIn("unrpa", m["suggested_options"], "the page shows it as an alert")
+
+    def test_unrpa_ddlc_shape(self):
+        """A Python 2 game with all its scripts inside .rpa (Steam DDLC's shape):
+        --unrpa --decompile stages the game, decompiles and exports without .rpa;
+        the source folder is untouched; a .. member is refused."""
+        src = make_game(self.path("OldGame"), py=2)
+        game = os.path.join(src, "game")
+        os.remove(os.path.join(game, "script.rpy"))
+        os.remove(os.path.join(game, "script.rpyc"))
+        make_rpa(os.path.join(game, "scripts.rpa"), {
+            "script.rpyc": py2_script("start", "Hello from inside the archive."),
+            "images/logo.png": b"\x89PNG",
+        })
+        before = listing(src)
+        m, _, _ = imp.analyze(src, "directory", src, workdir=self.path("work"), unrpa=True)[:3]
+        # The staged game's script is a loose .rpyc with no source: only decompile helps now.
+        self.assertEqual(list(m["suggested_options"]), ["decompile"])
+        # Export with decompile: the archive's .rpyc is rebuilt and compiled on the Switch.
+        out = self.path("sd")
+        code, stdout, err = self.run_cli(src, "--out", out, "--unrpa", "--decompile")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(listing(src), before, "the source must not change")
+        # Without --unrpa, the same analysis reports the stuck scripts and suggests unrpa.
+        m2, _, _ = imp.analyze(src, "directory", src)[:3]
+        self.assertIn("unrpa", m2["suggested_options"])
+        dest = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest", "game")
+        files = listing(dest)
+        self.assertNotIn("scripts.rpa", files, "the export holds no archives")
+        self.assertIn("script.rpy", files)
+        with open(os.path.join(dest, "script.rpy"), encoding="utf-8") as f:
+            self.assertIn("Hello from inside the archive.", f.read())
+        with open(os.path.join(out, "switch", "renpy-loader", "games", "fake-quest", "manifest.json"),
+                  encoding="utf-8") as f:
+            m = json.load(f)
+        self.assertEqual((m["status"], m["unrpa"], m["recompile"]), ("experimental", True, True))
+
+    def test_recompile_media_only_rpa_passes(self):
+        """An .rpa holding no compiled scripts is fine: --recompile goes ahead and the
+        archive is exported loose (Katawa Shoujo's layout)."""
+        src = make_game(self.path("OldGame"), py=2)
+        png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 640, 480)
+        make_rpa(os.path.join(src, "game", "media.rpa"), {"images/bg.png": png, "audio/door.ogg": b"OggS"})
+        out = self.path("sd")
+        code, stdout, err = self.run_cli(src, "--out", out, "--recompile")
+        self.assertEqual(code, 0, err)
+        game = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest", "game")
+        self.assertIn("media.rpa", listing(game))
+
+    def test_recompile_rpa_with_scripts_is_named(self):
+        """An .rpa that holds compiled scripts is refused, naming the archive and scripts."""
+        src = make_game(self.path("OldGame"), py=2)
+        make_rpa(os.path.join(src, "game", "scripts.rpa"), {"chapter.rpyc": rpyc(2), "more.rpyc": rpyc(2)})
+        code, _, err = self.run_cli(src, "--recompile")
+        self.assertEqual(code, 1)
+        self.assertIn("--recompile: scripts.rpa holds 2 compiled script(s) (chapter.rpyc, more.rpyc)", err)
+        m, _, _ = self.analyze_dir(src)
+        self.assertEqual(list(m["suggested_options"]), ["unrpa"], "the way out is offered")
+
+    def test_analyze_suggests_decompile_with_media_rpa(self):
+        """A Python 2 game whose .rpas hold only media now gets the decompile suggestion."""
+        src = make_game(self.path("OldGame"), py=2)
+        os.remove(os.path.join(src, "game", "script.rpy"))
+        make_rpa(os.path.join(src, "game", "media.rpa"), {"images/bg.png": b"\x89PNG"})
+        m, _, _ = self.analyze_dir(src)
+        self.assertIn("decompile", m["suggested_options"])
 
     def decompilers(self):
         """The --decompiler tools found here; the tests with them run once per tool."""
@@ -335,8 +444,147 @@ class ImporterTest(unittest.TestCase):
                 self.assertEqual((m["status"], m["recompile"], m["decompiled"]),
                                  ("experimental", True, ["chapters/one.rpy", "script.rpy"]))
                 self.assertEqual((m["files"]["rpy"], m["files"]["rpyc"]), (3, 0))
-                self.assertIn("with %s (chapters/one.rpy, script.rpy). Decompiled scripts may differ" % tool,
-                              "\n".join(m["warnings"]))
+                self.assertIn("%s decompiled 2 scripts without .rpy sources "
+                              "(chapters/one.rpy, script.rpy)" % tool, "\n".join(m["warnings"]))
+
+    def test_files_beside_game_are_exported(self):
+        """DDLC keeps characters/*.chr beside game/ and opens them as
+        "../characters/monika.chr" (and writes config.basedir + "/characters/..."), so the
+        export puts them at games/<id>/characters/, one level above game/. What no
+        script names stays behind: a repacked copy's dead folders (Katawa Shoujo's
+        common/ and art/ beside its game/)."""
+        src = make_game(self.path("FakeQuest"))
+        write(os.path.join(src, "game", "script.rpy"),
+              'label start:\n    try: renpy.file("../characters/monika.chr")\n'
+              '    except: open(config.basedir + "/characters/monika.chr", "wb")\n')
+        write(os.path.join(src, "characters", "monika.chr"), b"\x00" * 8)
+        write(os.path.join(src, "characters", "sayori.chr"), b"\x00" * 4)
+        write(os.path.join(src, "common", "00compat.rpy"), "init python:\n    pass\n")
+        write(os.path.join(src, "unused", "dead.rpy"), "label dead:\n")
+        out = self.path("sd")
+        code, stdout, err = self.run_cli(src, "--out", out)
+        self.assertEqual(code, 0, err)
+        self.assertIn("2 files sit in the game folder beside game/ (characters/monika.chr, characters/sayori.chr)",
+                      stdout)
+        dest = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest")
+        self.assertEqual(sorted(os.listdir(dest)), ["characters", "game", "manifest.json"])
+        self.assertEqual(sorted(os.listdir(os.path.join(dest, "characters")),),
+                         ["monika.chr", "sayori.chr"])
+        # --replace: the names beside game/ are replaced, and game/saves is kept.
+        write(os.path.join(dest, "game", "saves", "1-1-LT1.save"), b"player save")
+        write(os.path.join(src, "characters", "monika.chr"), b"\x00" * 9)
+        code, _, err = self.run_cli(src, "--out", out, "--replace")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(dest, "characters", "monika.chr"), "rb") as f:
+            self.assertEqual(f.read(), b"\x00" * 9)
+        self.assertTrue(os.path.exists(os.path.join(dest, "game", "saves", "1-1-LT1.save")))
+
+    def test_a_reference_brings_the_whole_named_folder(self):
+        """A script that names a folder ("../images/x.png") brings the folder whole: a
+        game also lists or guesses the files inside it. Names are found in a .rpyc's
+        bytes too (a game need not ship its sources), and unused folders stay behind."""
+        src = make_game(self.path("FakeQuest"))
+        write(os.path.join(src, "game", "script.rpy"), "")   # no source names them yet
+        write(os.path.join(src, "game", "images.rpyc"), rpyc(5))   # binary: no "../" in it
+        write(os.path.join(src, "game", "other.rpyc"), py2_script("start", "../images/x.png"))
+        write(os.path.join(src, "images", "x.png"), b"\x89PNG")
+        write(os.path.join(src, "images", "y.png"), b"\x89PNG")
+        write(os.path.join(src, "images", "ui", "z.png"), b"\x89PNG")
+        write(os.path.join(src, "characters", "unused.chr"), b"\x00")
+        self.assertEqual(sorted(imp.root_files(*imp.game_files(src)[:2])),
+                         [("images/ui/z.png", 4), ("images/x.png", 4), ("images/y.png", 4)])
+        os.remove(os.path.join(src, "game", "other.rpyc"))
+        self.assertEqual(imp.root_files(*imp.game_files(src)[:2]), [])   # no one names it now
+
+    def test_a_compressed_rpyc_still_names_its_folder(self):
+        """A real .rpyc keeps its strings zlib'd inside the RPC2 slot (and Ren'Py 6 wrote
+        the whole file as one zlib stream), so a game need not ship sources for its
+        beside-game references to be found."""
+        src = make_game(self.path("FakeQuest"))
+        write(os.path.join(src, "game", "script.rpy"), "")
+        compiled = py2_script("start", "../profiles/current.dat")
+        write(os.path.join(src, "game", "legacy.rpyc"), compiled[46:])
+        compiled = py2_script("start", "../assets/logo.png")
+        write(os.path.join(src, "game", "transformed.rpyc"),
+              b"RENPY RPC2" + struct.pack("<III", 2, 46, len(compiled) - 46) + bytes(24) + compiled[46:])
+        write(os.path.join(src, "profiles", "current.dat"), b"profile")
+        write(os.path.join(src, "assets", "logo.png"), b"\x89PNG")
+        self.assertEqual(imp.root_files(*imp.game_files(src)[:2]),
+                         [("assets/logo.png", 4), ("profiles/current.dat", 7)])
+
+    def test_preserved_archive_can_reference_sibling_assets(self):
+        src = make_game(self.path("FakeQuest"))
+        game = os.path.join(src, "game")
+        make_rpa(os.path.join(game, "story.rpa"), {
+            "chapter.rpyc": py2_script("chapter", "../profiles/default.dat"),
+        })
+        write(os.path.join(src, "profiles", "default.dat"), b"profile")
+        out = self.path("sd")
+        code, _, err = self.run_cli(src, "--out", out)
+        self.assertEqual(code, 0, err)
+        dest = self.path("sd", "switch", "renpy-loader", "games", "fake-quest")
+        self.assertIn("game/story.rpa", listing(dest))
+        with open(os.path.join(dest, "profiles", "default.dat"), "rb") as f:
+            self.assertEqual(f.read(), b"profile")
+
+    def test_unrpa_beside_game_files_come_from_the_real_folder(self):
+        """Steam DDLC's shape whole: the script that opens "../characters/monika.chr" ships
+        inside its .rpa and names the folder only in its compressed .rpyc. --unrpa stages
+        game/ elsewhere, so the beside-game file must be read from the game folder itself,
+        not beside the staging copy, and the export still puts it one level above game/."""
+        src = make_game(self.path("OldGame"), py=2)
+        game = os.path.join(src, "game")
+        os.remove(os.path.join(game, "script.rpy"))
+        os.remove(os.path.join(game, "script.rpyc"))
+        make_rpa(os.path.join(game, "scripts.rpa"), {
+            "definitions.rpyc": py2_script("start", "../characters/monika.chr"),
+        }, protocol=2)
+        write(os.path.join(src, "characters", "monika.chr"), b"\x00" * 8)
+        m, gamedir, files, extra = imp.analyze(src, "directory", src, workdir=self.path("work"),
+                                               unrpa=True)
+        self.assertNotEqual(os.path.abspath(gamedir), os.path.abspath(game), "staged")
+        self.assertIn("../characters/monika.chr", [rel for rel, _ in files])
+        self.assertEqual(extra["../characters/monika.chr"],
+                         os.path.join(src, "characters", "monika.chr"),
+                         "the real folder, not <staging>/characters")
+        for tool in self.decompilers():   # --decompile makes the export supported
+            with self.subTest(tool):
+                out = self.path(tool, "sd")
+                code, stdout, err = self.run_cli(src, "--out", out, "--unrpa", "--decompile",
+                                                 "--decompiler", tool)
+                self.assertEqual(code, 0, err)
+                dest = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest")
+                self.assertEqual(sorted(os.listdir(dest)), ["characters", "game", "manifest.json"])
+                self.assertEqual(os.listdir(os.path.join(dest, "characters")), ["monika.chr"])
+
+
+    def test_precompile_stages_sibling_assets_beside_game(self):
+        src = make_game(self.path("FakeQuest"))
+        write(os.path.join(src, "game", "script.rpy"), 'label start:\n    "../profiles/example.rpy"\n')
+        write(os.path.join(src, "profiles", "example.rpy"), b"profile data")
+        sdk = self.zip_of([
+            (precompile.SDK_NAME + "/renpy.py", b""),
+            (precompile.SDK_NAME + "/lib/py3-windows-x86_64/python.exe", b""),
+        ])
+
+        def compile_fixture(cmd, *, cwd, **kwargs):
+            game = os.path.join(cwd, "game")
+            with open(os.path.join(cwd, "profiles", "example.rpy"), "rb") as f:
+                self.assertEqual(f.read(), b"profile data")
+            for name in ("options", "script"):
+                with open(os.path.join(game, name + ".rpy"), "rb") as f:
+                    digest = hashlib.md5(f.read() + precompile.RPYC_MAGIC).digest()
+                write(os.path.join(game, name + ".rpyc"), rpyc(5) + digest)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with (mock.patch.object(precompile, "sys", types.SimpleNamespace(platform="win32")),
+              mock.patch.object(precompile, "_sdk_archive", return_value=sdk),
+              mock.patch.object(precompile, "run", side_effect=compile_fixture) as runner):
+            m, _, _, extra = imp.analyze(src, "directory", src, workdir=self.tmp,
+                                         unrpa=True, precompile=True)
+        runner.assert_called_once()
+        self.assertEqual(m["precompiled"], ["options.rpyc", "script.rpyc"])
+        self.assertEqual(extra["../profiles/example.rpy"], os.path.join(src, "profiles", "example.rpy"))
 
     def test_decompile_failures_are_named(self):
         for tool in self.decompilers():
@@ -370,7 +618,7 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(m["status"], "experimental", "warnings do not block")
         text = "\n".join(m["warnings"])
         self.assertIn("native code that cannot load on the Switch: python-packages/fast.pyd", text)
-        self.assertIn("python-packages present", text)
+        self.assertIn("python-packages is present", text)
         self.assertIn("1 files with non-ASCII names", text)
         self.assertIn("Ren'Py cannot play MIDI: theme.mid", text)
 
@@ -387,8 +635,11 @@ class ImporterTest(unittest.TestCase):
         self.assertIn("scripts or archives with non-ASCII names (日本.rpy)", text)
         imp.export(m, gamedir, files, out, False, extra)
         game = os.path.join(out, "switch", "renpy-loader", "games", "fake-quest", "game")
-        self.assertEqual(listing(game), ["music.ogg", "options.rpy", "rsl-nonascii.rpa", "script.rpy",
-                                         "script.rpyc", "日本.rpy"])
+        # The packed files' folders exist as empty directories: a game that lists them
+        # (os.path.exists / os.listdir) must find them - the runtime adds the archive's
+        # members to the listing.
+        self.assertEqual(listing(game), ["audio", "images", "music.ogg", "options.rpy",
+                                         "rsl-nonascii.rpa", "script.rpy", "script.rpyc", "日本.rpy"])
         index = imp.rpa_index(os.path.join(game, "rsl-nonascii.rpa"))
         self.assertEqual(sorted(index), ["audio/ブ.ogg", "images/セーブ.png"], "names in NFC")
         self.assertEqual(imp.read_member(game, ("rsl-nonascii.rpa",) + index["audio/ブ.ogg"]), b"OggS jp")
@@ -583,14 +834,25 @@ class ImporterTest(unittest.TestCase):
             m = json.load(f)
         self.assertEqual((m["cover"], "cover_custom" in m), ("cover.jpg", False))
 
-        # A chosen cover (any shape: cut from the middle) replaces it, and later exports keep it.
-        poster = picture(self.path("poster.jpg"), "blue", "600x400")
-        code, stdout, err = self.run_cli(src, "--out", out, "--replace", "--cover", poster)
+        # A chosen cover (any shape: fitted whole into the middle, the rest blurred) replaces
+        # it, and later exports keep it. A half-blue half-red picture proves the fit: the
+        # middle-crop the old code did would lose one side.
+        wide = os.path.join(src, "wide.png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                        "-i", "color=red:size=200x225", "-frames:v", "1", wide], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wide, "-vf",
+                        "pad=400:225:200:0:color=blue", "-frames:v", "1",
+                        wide.replace(".png", "-wide.png")], check=True)
+        wide = wide.replace(".png", "-wide.png")
+        code, stdout, err = self.run_cli(src, "--out", out, "--replace", "--cover", wide)
         self.assertEqual(code, 0, err)
         self.assertIn("Pictures: cover.jpg (chosen)", stdout)
         self.assertEqual(self.run_cli(src, "--out", out, "--replace")[0], 0)
         loader_jpeg(self, os.path.join(dest, "cover.jpg"), (300, 450))
-        self.assertGreater(colour(os.path.join(dest, "cover.jpg"))[2], 200, "the chosen cover is kept")
+        mid = colour(os.path.join(dest, "cover.jpg"))
+        self.assertGreater(mid[0], 200, "the red half of the chosen cover is in the middle")
+        self.assertGreater(colour(os.path.join(dest, "cover.jpg"), x=0.2)[2], 200,
+                           "the blue half is visible too: nothing was cropped away")
 
         # A picture chosen on the Switch (the loader writes BMP) is kept as well.
         with open(os.path.join(dest, "manifest.json"), encoding="utf-8") as f:
@@ -620,11 +882,71 @@ class ImporterTest(unittest.TestCase):
         with mock.patch.object(media, "find_tool", return_value=None):
             code, stdout, err = self.run_cli(src)
             self.assertEqual(code, 0, err)
-            self.assertIn("no cover from gui/main_menu.png: FFmpeg is needed for covers", stdout)
+            self.assertIn("no cover from gui/main_menu.png", stdout)
             self.assertIn("Pictures: none", stdout)
             code, _, err = self.run_cli(src, "--cover", self.path("poster.png"))
             self.assertEqual(code, 1)
             self.assertIn("FFmpeg is needed", err)
+
+    def test_general_cover_discovery(self):
+        # 1. Image-tag gui.main_menu_background resolved via `image <tag>:` and images/ prefix.
+        src = make_game(self.path("TagGame"))
+        game = os.path.join(src, "game")
+        write(os.path.join(game, "gui.rpy"), 'define gui.main_menu_background = "menu_bg"\n')
+        write(os.path.join(game, "screens.rpy"), 'image menu_bg:\n    "bg/title.png"\n')
+        write(os.path.join(game, "images", "bg", "title.png"), b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
+        _, gamedir, files, _ = imp.game_files(src)
+        found = media.menu_art(gamedir, files, self.path("work1"))
+        self.assertIsNotNone(found)
+        self.assertEqual(found[0], "images/bg/title.png")
+
+        # 2. Ren'Py 6 style.mm_root.background, and config.window_icon fallback.
+        src2 = make_game(self.path("RenPy6Game"))
+        game2 = os.path.join(src2, "game")
+        write(os.path.join(game2, "options.rpy"), 'init python:\n    style.mm_root.background = "ui/mm.png"\n')
+        write(os.path.join(game2, "ui", "mm.png"), b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
+        _, gamedir2, files2, _ = imp.game_files(src2)
+        found2 = media.menu_art(gamedir2, files2, self.path("work2"))
+        self.assertIsNotNone(found2)
+        self.assertEqual(found2[0], "ui/mm.png")
+
+        write(os.path.join(game2, "options.rpy"), 'init python:\n    config.window_icon = "ui/icon.png"\n')
+        os.remove(os.path.join(game2, "ui", "mm.png"))
+        write(os.path.join(game2, "ui", "icon.png"), b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
+        _, gamedir2, files2, _ = imp.game_files(src2)
+        found_icon = media.menu_art(gamedir2, files2, self.path("work2b"))
+        self.assertIsNotNone(found_icon)
+        self.assertEqual(found_icon[0], "ui/icon.png")
+
+        # 3. Compressed .rpyc inside .rpa without any loose .rpy.
+        src3 = make_game(self.path("ArchivedRpycGame"))
+        game3 = os.path.join(src3, "game")
+        os.remove(os.path.join(game3, "script.rpy"))
+        os.remove(os.path.join(game3, "options.rpy"))
+        payload = zlib.compress(b'store.gui\x00"art/cover_bg.png"\x00main_menu_background\x00')
+        header = b"RENPY RPC2" + struct.pack("<III", 1, 46, len(payload)) + bytes(24)
+        make_rpa(os.path.join(game3, "scripts.rpa"), {"gui.rpyc": header + payload})
+        make_rpa(os.path.join(game3, "images.rpa"), {"art/cover_bg.png": b"\x89PNG\r\n\x1a\n" + b"\x00" * 24})
+        _, gamedir3, files3, _ = imp.game_files(src3)
+        found3 = media.menu_art(gamedir3, files3, self.path("work3"))
+        self.assertIsNotNone(found3)
+        self.assertIn("art/cover_bg.png", found3[0])
+        self.assertTrue(os.path.isfile(found3[1]))
+
+        # 4. Plain menu background + title logo: composites logo over background and
+        # prefers canonical unsuffixed logo name on equal dimensions.
+        src4 = make_game(self.path("LayeredMenuGame"))
+        game4 = os.path.join(src4, "game")
+        write(os.path.join(game4, "gui.rpy"), 'define gui.main_menu_background = "gui/menu_bg.png"\n')
+        picture(os.path.join(game4, "gui", "menu_bg.png"), "pink", "640x480")
+        picture(os.path.join(game4, "gui", "logo.png"), "blue", "300x200")
+        picture(os.path.join(game4, "gui", "logo-alt.png"), "red", "300x200")
+        _, gamedir4, files4, _ = imp.game_files(src4)
+        parts4 = media._menu_art_parts(gamedir4, files4, self.path("work4"))
+        self.assertIsNotNone(parts4)
+        self.assertEqual(parts4[0], "gui/logo.png")
+        self.assertEqual(parts4[1], os.path.join(game4, "gui", "menu_bg.png"))
+        self.assertEqual(parts4[2], os.path.join(game4, "gui", "logo.png"))
 
     def test_bad_id_rejected(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

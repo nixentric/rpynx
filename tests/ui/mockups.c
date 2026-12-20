@@ -263,6 +263,7 @@ int main(int argc, char **argv)
     g.applet_type = "Application (full memory)";
     g.mode = "Handheld";
     g.pad_desc = "Handheld (Joy-Con attached)";
+    g.pad_connected = true;
     g.mem_total = 3232ull << 20;
     g.mem_used = 46ull << 20;
 

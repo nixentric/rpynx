@@ -68,7 +68,7 @@ void build_help(lv_obj_t *s)
     lv_obj_t *col, *art, *o;
 
     /* 1. In a game: the buttons, in two columns, and a dialogue box. */
-    art = guide_card(list, 0, "In a game", NULL, &col);
+    art = guide_card(list, 0, rsl_ui_tr("In a game"), NULL, &col);
     lv_obj_t *keys = flex(col, LV_FLEX_FLOW_ROW_WRAP, 14);
     lv_obj_set_width(keys, lv_pct(100));
     for (size_t i = 0; i < sizeof help_rows / sizeof help_rows[0]; i++) {
@@ -83,8 +83,8 @@ void build_help(lv_obj_t *s)
          * wraps instead of being cut off (hardware run 28). */
         lv_obj_set_flex_grow(label(row, f_m, TEXT, help_rows[i].text), 1);
     }
-    snprintf(buf, sizeof buf, "The %s stick moves the mouse cursor. Buttons follow your controller settings.",
-             g.in.cfg.cursor_stick == RSL_STICK_RIGHT ? "right" : "left");
+    snprintf(buf, sizeof buf, rsl_ui_tr("The %s stick moves the mouse cursor. Buttons follow your controller settings."),
+             g.in.cfg.cursor_stick == RSL_STICK_RIGHT ? rsl_ui_tr("right") : rsl_ui_tr("left"));
     para(col, f_s, DIM, buf);
     shape(art, 0, 0, 320, 200, tint(0), LV_OPA_40, 0);                 /* the scene */
     shape(art, 120, 30, 80, 110, ACCENT, LV_OPA_30, 40);                /* someone */
@@ -96,7 +96,7 @@ void build_help(lv_obj_t *s)
     place(button_chip(art, &g.in.cfg, key(RSL_ACT_CONFIRM)), 266, 146);
 
     /* 2. Full memory: the HOME menu, hold R on a game. */
-    art = guide_card(list, 1, "Start with full memory",
+    art = guide_card(list, 1, rsl_ui_tr("Start with full memory"),
                      "Hold R while you open any game from the HOME menu, and keep holding until the "
                      "Homebrew Menu appears. Then open the loader. Opened from the Album instead, the "
                      "loader has too little memory, and games do not start.", NULL);
@@ -111,14 +111,14 @@ void build_help(lv_obj_t *s)
     o = flex(art, LV_FLEX_FLOW_ROW, 10);
     place(o, 30, 136);
     button_chip(o, &g.in.cfg, RSL_BTN_R);
-    label(o, f_m, TEXT, "hold   +");
+    label(o, f_m, TEXT, rsl_ui_tr("hold   +"));
     button_chip(o, &g.in.cfg, RSL_BTN_A);
 
     /* 3. Adding games: computer, arrow, SD card. */
-    art = guide_card(list, 2, "Adding games",
-                     "Export each game with the desktop importer on your computer: send it with + and "
+    art = guide_card(list, 2, rsl_ui_tr("Adding games"),
+                     rsl_ui_tr("Export each game with the desktop importer on your computer: send it with + and "
                      "Add games over Wi-Fi, or copy it to switch/renpy-loader/games/ on the SD card. Its "
-                     "cover and details come with it.", NULL);
+                     "cover and details come with it."), NULL);
     o = shape(art, 24, 40, 130, 84, BG, LV_OPA_COVER, 8);              /* laptop screen */
     lv_obj_set_style_border_color(o, lv_color_hex(DIM), 0);
     lv_obj_set_style_border_width(o, 3, 0);
@@ -132,9 +132,9 @@ void build_help(lv_obj_t *s)
     place(label(art, f_s, DIM, "games/"), 236, 140);
 
     /* 4. The + menu: layouts and colours. */
-    art = guide_card(list, 3, "Make it yours",
-                     "Press + in the library for the menu: in Layout, choose Row or Grid and the "
-                     "accent colour; or test your controller.", NULL);
+    art = guide_card(list, 3, rsl_ui_tr("Make it yours"),
+                     rsl_ui_tr("Press + outside a game. In Layout, choose a row or grid library "
+                     "and an accent color."), NULL);
     for (int k = 0; k < 4; k++) {
         o = shape(art, 26 + k * 64 - (k == 1 ? 6 : 0), k == 1 ? 18 : 26, k == 1 ? 60 : 48, k == 1 ? 88 : 72,
                   tint(k), LV_OPA_COVER, 8);
@@ -149,9 +149,9 @@ void build_help(lv_obj_t *s)
         shape(art, 26 + k * 40, 152, 26, 26, presets[k].rgb, LV_OPA_COVER, LV_RADIUS_CIRCLE);
 
     /* 5. Emergency combo: + and -, held for 3 s. */
-    art = guide_card(list, 4, "Buttons stopped working?",
-                     "Hold + and - together for 3 seconds, anywhere, in the loader or in a game: the "
-                     "default controls come back, and they are saved.", NULL);
+    art = guide_card(list, 4, rsl_ui_tr("Buttons stopped working?"),
+                     rsl_ui_tr("Hold + and - together for 3 seconds, anywhere, in the loader or in a game: the "
+                     "default controls come back, and they are saved."), NULL);
     o = flex(art, LV_FLEX_FLOW_ROW, 10);
     place(o, 30, 82);
     button_chip(o, &g.in.cfg, RSL_BTN_PLUS);
@@ -211,7 +211,7 @@ void build_layout(lv_obj_t *s)
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list, 4, 0);
 
-    heading(list, "Library", 0);
+    heading(list, rsl_ui_tr("Library"), 0);
     /* The two layouts side by side, each card split in half: its wireframe on
      * the left, its name and what it does on the right. Full width, and the
      * colour row still fits under them. */
@@ -240,14 +240,14 @@ void build_layout(lv_obj_t *s)
         lv_obj_set_width(t, lv_pct(100));
         focus_text(c, label(t, f_l, TEXT, layout_name[l]));
         if (l == g.layout)
-            pill(t, TEXT, "In use");
+            pill(t, TEXT, rsl_ui_tr("In use"));
         para(col, f_s, DIM, layout_text[l]);
         u.items[l] = c;
     }
 
     lv_obj_t *row = flex(list, LV_FLEX_FLOW_ROW, 16);   /* the heading, and a warning beside it */
-    heading(row, "Colour", 28);
-    u.warn = label(row, f_s, AMBER, "Close to the red used for problems: focus and errors may look alike.");
+    heading(row, rsl_ui_tr("Colour"), 28);
+    u.warn = label(row, f_s, AMBER, rsl_ui_tr("Close to the red used for problems: focus and errors may look alike."));
     lv_obj_set_style_pad_top(u.warn, 28, 0);
     lv_obj_set_style_pad_bottom(u.warn, 8, 0);
     row = flex(list, LV_FLEX_FLOW_ROW, 30);
@@ -271,7 +271,7 @@ void build_layout(lv_obj_t *s)
     lv_obj_add_style(custom, &st_row, 0);
     focusable(custom, NULL);
     lv_obj_add_style(custom, &st_focus_fill, LV_STATE_FOCUSED);
-    focus_text(custom, label(custom, f_m, TEXT, "Custom hue"));
+    focus_text(custom, label(custom, f_m, TEXT, rsl_ui_tr("Custom hue")));
     lv_obj_t *strip = box(custom);
     lv_obj_set_size(strip, 720, 24);
     lv_obj_set_overflow_visible(strip, true);
@@ -313,12 +313,12 @@ static void build_arrived(lv_obj_t *s)
 {
     lv_obj_t *c = dialog_card(s);
     u.arrived_title = label(c, f_l, GREEN, "");
-    para(c, f_m, TEXT, "It is on the SD card now. Go to the library to play it, or stay here and send "
-                       "another game from the importer.");
+    para(c, f_m, TEXT, rsl_ui_tr("It is on the SD card now. Go to the library to play it, or stay here and send "
+                       "another game from the importer."));
     lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
     make_room(row);
-    u.dialog_btn[ARRIVED_MORE] = button(row, "Send another game", 300);
-    u.dialog_btn[ARRIVED_LIBRARY] = button(row, "Go to the library", 300);
+    u.dialog_btn[ARRIVED_MORE] = button(row, rsl_ui_tr("Send another game"), 300);
+    u.dialog_btn[ARRIVED_LIBRARY] = button(row, rsl_ui_tr("Go to the library"), 300);
     u.dialog_n = ARRIVED_COUNT;
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(arrived_hints));
 }
@@ -328,18 +328,25 @@ static void build_arrived(lv_obj_t *s)
  * is redrawn. Without Wi-Fi the status line says why. */
 void build_ftp(lv_obj_t *s)
 {
-    bool on = g.ftp_addr[0];
+    bool on = g.transfer_usb ? g.ftp.running : g.ftp_addr[0] != '\0';
     lv_obj_t *c = card(s, NULL, MARGIN, BODY_Y, W - 2 * MARGIN, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_row(c, 12, 0);
-    label(c, f_m, DIM, "Address for the importer");
-    label(c, f_hero, on ? TEXT : RED, on ? g.ftp_addr : "No Wi-Fi");
+    if (g.transfer_usb)
+        label(c, f_hero, on ? TEXT : RED, "USB MTP");
+    else {
+        label(c, f_m, DIM, rsl_ui_tr("Address for the importer"));
+        label(c, f_hero, on ? TEXT : RED, on ? g.ftp_addr : rsl_ui_tr("No Wi-Fi"));
+    }
     u.ftp_note = note(c, GREEN, "");   /* shown when a game has arrived */
     lv_obj_set_style_text_font(lv_obj_get_child(u.ftp_note, 0), f_l, 0);
     lv_obj_set_hidden(u.ftp_note, true);
-    if (on)   /* hidden while the note shows: with the console's font both do not fit */
-        u.ftp_help = para(c, f_m, DIM, "On your computer, open the rpynx importer, enter this address under "
-                                       "Switch over Wi-Fi (FTP) and send your games. Keep this page open until "
-                                       "they are sent: when you leave it, the library shows them.");
+    if (on) {
+        const char *help = g.transfer_usb
+            ? "Connect the console to a computer with a USB cable, then find and choose the rpynx device in the importer. Leave this page after the transfer completes."
+            : "On your computer, open the rpynx importer, enter this address under Switch over Wi-Fi (FTP) and send your games. Keep this page "
+              "open until they are sent: when you leave it, the library shows them.";
+        u.ftp_help = para(c, f_m, DIM, help);
+    }
     u.ftp_state = pill(fact(c, "Server"), DIM, "");
     u.ftp_game = label(fact(c, "Game"), f_m, TEXT, "");
     lv_obj_t *v = fact(c, "Progress");
@@ -347,10 +354,10 @@ void build_ftp(lv_obj_t *s)
     u.ftp_bar = meter(v, 600);
     lv_bar_set_range(u.ftp_bar, 0, 1000);
     u.ftp_progress = label(v, f_m, TEXT, "");
-    u.ftp_file = label(fact(c, "File"), f_m, TEXT, "");
+    u.ftp_file = label(fact(c, rsl_ui_tr("File")), f_m, TEXT, "");
     lv_obj_set_width(u.ftp_file, 900);
     lv_label_set_long_mode(u.ftp_file, LV_LABEL_LONG_MODE_DOTS);
-    u.ftp_count = label(fact(c, "In all"), f_m, TEXT, "");
+    u.ftp_count = label(fact(c, rsl_ui_tr("In all")), f_m, TEXT, "");
     build_arrived(s);
     update_ftp();
 }
@@ -359,9 +366,10 @@ void update_ftp(void)
 {
     const rsl_ftpd_status *f = &g.ftp;
     char state[64];
-    uint32_t color = !g.ftp_addr[0] ? DIM : !f->running ? RED : f->connected ? GREEN : DIM;
-    snprintf(state, sizeof state, "%s%s", !g.ftp_addr[0] ? "Off" : !f->running ? "Stopped" :
-             f->connected ? "Connected to " : "Waiting for the importer", f->running ? f->client : "");
+    bool on = g.transfer_usb || g.ftp_addr[0] != '\0';
+    uint32_t color = !on ? DIM : !f->running ? RED : f->connected ? GREEN : DIM;
+    snprintf(state, sizeof state, "%s%s", rsl_ui_tr(!on ? "Off" : !f->running ? "Stopped" :
+             f->connected ? "Connected to " : "Waiting for the importer"), f->running ? f->client : "");
     if (strcmp(lv_label_get_text(u.ftp_state), state)) {
         lv_label_set_text(u.ftp_state, state);
         lv_obj_set_style_text_color(u.ftp_state, lv_color_hex(color), 0);
@@ -370,32 +378,38 @@ void update_ftp(void)
     /* The game: the importer uploads into games/.uploading-<id>/ after
      * announcing the size (ftpd.h), and renames that folder when it is done. */
     const char *up = strstr(f->file, "/.uploading-");
-    if (u.ftp_from != f->expect_from || !f->expect) {
+    if (!f->connected || (!g.transfer_usb && (u.ftp_from != f->expect_from || !f->expect))) {
         u.ftp_from = f->expect_from;
         u.ftp_id[0] = '\0';
     }
-    if (up)
-        snprintf(u.ftp_id, sizeof u.ftp_id, "%.*s", (int)strcspn(up + 12, "/"), up + 12);
+    if (up) {
+        up += sizeof "/.uploading-" - 1;
+    } else if (g.transfer_usb) {
+        up = strstr(f->file, "/games/");
+        if (up) up += sizeof "/games/" - 1;
+    }
+    if (g.transfer_usb || up)
+        snprintf(u.ftp_id, sizeof u.ftp_id, "%.*s", up ? (int)strcspn(up, "/") : 0, up ? up : "");
     if (u.ftp_id[0])
         set_text(u.ftp_game, u.ftp_id);
     else if (f->done[0])
-        set_textf(u.ftp_game, "%s, received", f->done);
+        set_textf(u.ftp_game, rsl_ui_tr("%s, received"), f->done);
     else
-        set_text(u.ftp_game, "none");
+        set_text(u.ftp_game, rsl_ui_tr("none"));
     uint64_t got = f->bytes - f->expect_from;
     int32_t permille = !f->expect ? (f->done[0] ? 1000 : 0) : got >= f->expect ? 1000 : (int32_t)(got * 1000 / f->expect);
     lv_bar_set_value(u.ftp_bar, permille, LV_ANIM_OFF);
     if (f->expect)
         set_textf(u.ftp_progress, "%.1f of %.1f MB", (double)got / 1e6, (double)f->expect / 1e6);
     else
-        set_text(u.ftp_progress, f->done[0] ? "Done" : "");
+        set_text(u.ftp_progress, f->done[0] ? rsl_ui_tr("Done") : "");
 
     /* Until the next upload starts (ALLO clears done). */
     bool arrived = f->done[0] && g.ftp_title[0];
     if (arrived) {
-        set_textf(lv_obj_get_child(u.ftp_note, 0), "%s arrived. Press B to see it in the library, or send "
-                  "another game.", g.ftp_title);
-        set_textf(u.arrived_title, "%s arrived", g.ftp_title);
+        set_textf(lv_obj_get_child(u.ftp_note, 0), rsl_ui_tr("%s arrived. Press B to see it in the library, or send "
+                  "another game."), g.ftp_title);
+        set_textf(u.arrived_title, rsl_ui_tr("%s arrived"), g.ftp_title);
     }
     if (arrived != u.ftp_note_shown) {
         u.ftp_note_shown = arrived;
@@ -407,7 +421,68 @@ void update_ftp(void)
     }
 
     const char *name = strrchr(f->file, '/');
-    set_text(u.ftp_file, name ? name + 1 : "none");
-    set_textf(u.ftp_count, f->files == 1 ? "%u file, %.1f MB" : "%u files, %.1f MB", f->files,
-              (double)f->bytes / 1e6);
+    set_text(u.ftp_file, name ? name + 1 : f->file[0] ? f->file : rsl_ui_tr("none"));
+    uint32_t elapsed = g.now - u.ftp_rate_at;
+    if (!f->connected || !u.ftp_rate_at || f->bytes < u.ftp_rate_bytes) {
+        u.ftp_rate = 0;
+        u.ftp_rate_at = g.now;
+        u.ftp_rate_bytes = f->bytes;
+    } else if (elapsed >= 500) {
+        u.ftp_rate = (double)(f->bytes - u.ftp_rate_bytes) / (1000.0 * elapsed);
+        u.ftp_rate_at = g.now;
+        u.ftp_rate_bytes = f->bytes;
+    }
+    set_textf(u.ftp_count, rsl_ui_tr("%u files, %.1f MB · %.2f MB/s"),
+              f->files, (double)f->bytes / 1e6, u.ftp_rate);
+}
+
+/* ----------------------------------------------------------- unpack .zip */
+
+void build_unpack(lv_obj_t *s)
+{
+    lv_obj_t *c = card(s, NULL, MARGIN, BODY_Y, W - 2 * MARGIN, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_row(c, 14, 0);
+    label(c, f_hero, TEXT, g.unpack.title[0] ? g.unpack.title : g.unpack.zip_name);
+    para(c, f_m, DIM, rsl_ui_tr("Extracting game files, packing non-ASCII assets, and detecting Ren'Py runtime. Do not power off or remove the SD card."));
+    u.unpack_stage = pill(fact(c, rsl_ui_tr("Stage")), AMBER, "");
+    lv_obj_t *v = fact(c, rsl_ui_tr("Progress"));
+    lv_obj_set_flex_align(v, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    u.unpack_bar = meter(v, 600);
+    lv_bar_set_range(u.unpack_bar, 0, 1000);
+    u.unpack_progress = label(v, f_m, TEXT, "");
+    u.unpack_file = label(fact(c, rsl_ui_tr("File")), f_m, TEXT, "");
+    lv_obj_set_width(u.unpack_file, 900);
+    lv_label_set_long_mode(u.unpack_file, LV_LABEL_LONG_MODE_DOTS);
+    u.unpack_count = label(fact(c, rsl_ui_tr("In all")), f_m, TEXT, "");
+    update_unpack();
+}
+
+void update_unpack(void)
+{
+    const rsl_unpack_status *p = &g.unpack;
+    set_text(u.unpack_stage, p->stage[0] ? p->stage : rsl_ui_tr("Preparing"));
+    int32_t permille = p->total_bytes ? (p->done_bytes >= p->total_bytes ? 1000 :
+                       (int32_t)(p->done_bytes * 1000 / p->total_bytes)) : 0;
+    lv_bar_set_value(u.unpack_bar, permille, LV_ANIM_OFF);
+    if (p->total_bytes)
+        set_textf(u.unpack_progress, "%.1f / %.1f MB (%d%%)",
+                  (double)p->done_bytes / 1e6, (double)p->total_bytes / 1e6, (int)(permille / 10));
+    else
+        set_text(u.unpack_progress, "...");
+
+    const char *name = strrchr(p->file, '/');
+    set_text(u.unpack_file, name ? name + 1 : p->file[0] ? p->file : rsl_ui_tr("none"));
+
+    uint32_t elapsed = g.now - u.unpack_rate_at;
+    if (!u.unpack_rate_at || p->done_bytes < u.unpack_rate_bytes) {
+        u.unpack_rate = 0;
+        u.unpack_rate_at = g.now;
+        u.unpack_rate_bytes = p->done_bytes;
+    } else if (elapsed >= 500) {
+        u.unpack_rate = (double)(p->done_bytes - u.unpack_rate_bytes) / (1000.0 * elapsed);
+        u.unpack_rate_at = g.now;
+        u.unpack_rate_bytes = p->done_bytes;
+    }
+    set_textf(u.unpack_count, rsl_ui_tr("%u / %u files, %.1f MB · %.2f MB/s"),
+              p->done_files, p->total_files, (double)p->done_bytes / 1e6, u.unpack_rate);
 }

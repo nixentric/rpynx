@@ -5,26 +5,62 @@
 static const hint dialog_hints[] = { { RSL_ACT_CONFIRM, -1, "OK" }, { RSL_ACT_BACK, -1, "Back" } };
 
 static const hint detail_scroll_hints[] = {
-    { RSL_ACT_UP, RSL_ACT_DOWN, "Scroll" }, { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" },
+    { RSL_ACT_HIDE_UI, -1, "Delete game" }, { RSL_ACT_UP, RSL_ACT_DOWN, "Scroll" },
+    { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" },
 };
 
-/* Launch in applet mode: games do not start there, with no override. A game
- * started that way took the whole console down twice (hardware runs 8, 26). */
+static void sync_detail_dialog(int kind)
+{
+    int i = g.game;
+    char text[512];
+    if (kind == DLG_DELETE && i >= 0 && i < g.game_count) {
+        const struct game_info *gi = &g.info[i];
+        set_text(u.dialog_title, rsl_ui_tr("Delete game"));
+        if (gi->is_zip) {
+            snprintf(text, sizeof text, rsl_ui_tr("Delete archive \"%s\"?\n\nThis will remove games/%s (%.1f MB) from the SD card."),
+                     title_of(i), g.games[i], (double)gi->zip_size / 1e6);
+        } else {
+            snprintf(text, sizeof text, rsl_ui_tr("Delete \"%s\"?\n\nThis will remove the games/%s folder and its assets from the SD card. Your saves (saves/) will be kept."),
+                     title_of(i), g.games[i]);
+        }
+        lv_label_set_text(u.dialog_body, text);
+        set_text(u.dialog_btn[DEL_CANCEL], "Cancel");
+        lv_obj_set_width(u.dialog_btn[DEL_CANCEL], 180);
+        lv_obj_set_hidden(u.dialog_btn[DEL_CANCEL], false);
+        set_text(u.dialog_btn[DEL_CONFIRM], "Delete");
+        lv_obj_set_width(u.dialog_btn[DEL_CONFIRM], 200);
+        lv_obj_set_style_text_color(u.dialog_btn[DEL_CONFIRM], lv_color_hex(RED), 0);
+        lv_obj_set_style_text_color(u.dialog_btn[DEL_CONFIRM], lv_color_hex(TEXT), LV_STATE_FOCUSED);
+        u.dialog_n = DEL_COUNT;
+    } else {
+        set_text(u.dialog_title, rsl_ui_tr("Games need full memory"));
+        snprintf(text, sizeof text, rsl_ui_tr("The loader was opened from the Album, as an applet with only %llu MiB of memory. Ren'Py games crash the whole console in this mode, so they do not start here.\n\nTo "
+                 "play: close the loader, then hold R while opening any game from the HOME menu. The loader then starts with full memory."),
+                 (unsigned long long)(g.mem_total >> 20));
+        lv_label_set_text(u.dialog_body, text);
+        lv_obj_set_hidden(u.dialog_btn[DEL_CANCEL], true);
+        set_text(u.dialog_btn[0], "OK");
+        lv_obj_set_width(u.dialog_btn[0], 240);
+        lv_obj_set_style_text_color(u.dialog_btn[0], lv_color_hex(TEXT), 0);
+        lv_obj_remove_local_style_prop(u.dialog_btn[0], LV_STYLE_TEXT_COLOR, LV_STATE_FOCUSED);
+        u.dialog_n = 1;
+    }
+    u.dialog_focused = -1;
+    u.dialog_kind_drawn = kind;
+}
+
+/* Applet-mode notice and delete-game confirmation share the modal dialog on the detail page. */
 static void build_dialog(lv_obj_t *s)
 {
-    char text[400];
     lv_obj_t *c = dialog_card(s);
-    label(c, f_l, RED, "Games need full memory");
-    snprintf(text, sizeof text, "The loader was opened from the Album, as an applet with only %llu MiB of "
-             "memory. Ren'Py games crash the whole console in this mode, so they do not start here.\n\n"
-             "To play: close the loader, then hold R while opening any game from the HOME menu. "
-             "The loader then starts with full memory.", (unsigned long long)(g.mem_total >> 20));
-    para(c, f_m, TEXT, text);
+    u.dialog_title = label(c, f_l, RED, "");
+    u.dialog_body = para(c, f_m, TEXT, "");
     lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
     make_room(row);
-    u.dialog_btn[0] = button(row, "OK", 240);
-    u.dialog_n = 1;
+    u.dialog_btn[DEL_CANCEL] = button(row, rsl_ui_tr("Cancel"), 180);
+    u.dialog_btn[DEL_CONFIRM] = button(row, rsl_ui_tr("OK"), 240);
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(dialog_hints));
+    sync_detail_dialog(g.dialog_open ? g.dialog_kind : DLG_APPLET);
 }
 
 /* A play triangle filling the object, in its (inherited) text colour: the
@@ -74,8 +110,8 @@ void build_detail(lv_obj_t *s)
 {
     int i = g.game;
     const struct game_info *gi = &g.info[i];
-    const char *problem = !g.game_ok[i] ? "this folder has no game/ folder inside. Copy the whole "
-                                          "exported game folder." : gi->problem;
+    const char *problem = !g.game_ok[i] ? rsl_ui_tr("this folder has no game/ folder inside. Copy the whole "
+                                          "exported game folder.") : gi->problem;
     char buf[300];
 
     lv_obj_t *c = cover(s, i, BIG_COVER_W, BIG_COVER_H, detail_cover(i));
@@ -83,14 +119,22 @@ void build_detail(lv_obj_t *s)
     lv_obj_set_pos(c, MARGIN, BODY_Y);
 
     /* Bottom right, whatever the length of the facts: the buttons, Launch last. */
-    lv_obj_t *row = flex(s, LV_FLEX_FLOW_ROW, 20);
+    lv_obj_t *row = flex(s, LV_FLEX_FLOW_ROW, 12);
     make_room(row);
-    u.items[DETAIL_PICTURE] = button(row, "Change picture", 240);
-    u.items[DETAIL_CONTROLS] = button(row, "Controls for this game", 300);
-    u.items[DETAIL_LAUNCH] = play_button(row, problem[0] ? "Can't launch" : "Launch", 240);
-    if (problem[0]) {   /* dim even when focused */
+    u.items[DETAIL_PICTURE] = button(row, rsl_ui_tr("Change picture"), 132);
+    u.items[DETAIL_CONTROLS] = button(row, rsl_ui_tr("Controller settings"), 132);
+    u.items[DETAIL_SHORTCUT] = button(row, rsl_ui_tr("Add to HOME"), 156);
+    u.items[DETAIL_LAUNCH] = play_button(row, gi->is_zip ? rsl_ui_tr("Unpack") :
+                                         problem[0] ? rsl_ui_tr("Can't launch") : rsl_ui_tr("Launch"), 186);
+    if (!gi->is_zip && problem[0]) {   /* dim even when focused */
         lv_obj_set_style_text_color(u.items[DETAIL_LAUNCH], lv_color_hex(DIM), 0);
         lv_obj_set_style_text_color(u.items[DETAIL_LAUNCH], lv_color_hex(DIM), LV_STATE_FOCUSED);
+    }
+    if (gi->is_zip) {
+        for (int k = DETAIL_SHORTCUT; k < DETAIL_COUNT; k++) {
+            lv_obj_set_style_text_color(u.items[k], lv_color_hex(DIM), 0);
+            lv_obj_set_style_text_color(u.items[k], lv_color_hex(DIM), LV_STATE_FOCUSED);
+        }
     }
     u.count = DETAIL_COUNT;
     lv_obj_align(row, LV_ALIGN_BOTTOM_RIGHT, -MARGIN, -(H - BODY_Y - BODY_H));
@@ -106,30 +150,38 @@ void build_detail(lv_obj_t *s)
     snprintf(buf, sizeof buf, "games/%s", g.games[i]);
     lv_obj_set_style_pad_bottom(label(col, f_s, DIM, buf), 6, 0);
 
-    lv_obj_t *v = fact(col, "Ren'Py");
-    label(v, f_m, TEXT, gi->renpy[0] ? gi->renpy : "unknown");
-    status_pill(fact(col, "Status"), gi);
-    v = fact(col, "Runtime");
-    label(v, f_m, TEXT, gi->runtime[0] ? gi->runtime : "none");
+    if (gi->is_zip) {
+        snprintf(buf, sizeof buf, "%.1f MB", (double)gi->zip_size / 1e6);
+        label(fact(col, rsl_ui_tr("Size")), f_m, TEXT, buf);
+    } else {
+        lv_obj_t *v = fact(col, "Ren'Py");
+        label(v, f_m, TEXT, gi->renpy[0] ? gi->renpy : rsl_ui_tr("unknown"));
+    }
+    status_pill(fact(col, rsl_ui_tr("Status")), gi);
+    lv_obj_t *v = fact(col, rsl_ui_tr("Runtime"));
+    label(v, f_m, TEXT, gi->runtime[0] ? gi->runtime : rsl_ui_tr("none"));
     if (gi->runtime[0])
-        pill(v, gi->runtime_ok ? GREEN : RED, gi->runtime_ok ? "Installed" : "Missing");
+        pill(v, gi->runtime_ok ? GREEN : RED, gi->runtime_ok ? rsl_ui_tr("installed") : rsl_ui_tr("missing"));
 
+    if (gi->is_zip) {
+        note(col, AMBER, rsl_ui_tr("Select Unpack to extract game files, pack non-ASCII assets, and detect Ren'Py 7/8 runtime. The .zip is removed on success."));
+    }
     if (gi->recompile)
         note(col, AMBER, "Ren'Py 7 game, recompiled from its .rpy sources for Ren'Py 8. Experimental.");
-    if (problem[0]) {
-        snprintf(buf, sizeof buf, "Can't start: %s", problem);
+    if (!gi->is_zip && problem[0]) {
+        snprintf(buf, sizeof buf, rsl_ui_tr("Can't start: %s"), problem);
         note(col, RED, buf);
     }
     if (gi->issues) {
-        snprintf(buf, sizeof buf, gi->issues == 1 ? "%d performance issue found by the importer:" :
-                 "%d performance issues found by the importer:", gi->issues);
+        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("%d performance issues found by the importer:") :
+                 rsl_ui_tr("%d performance issues found by the importer:"), gi->issues);
         lv_obj_t *n = note(col, AMBER, buf);
         for (int k = 0; k < gi->issues && k < 3; k++) {
             snprintf(buf, sizeof buf, "-  %s", gi->issue[k]);
             para(n, f_s, DIM, buf);
         }
         if (gi->issues > 3)
-            label(n, f_s, DIM, "-  ... see the importer's report");
+            label(n, f_s, DIM, rsl_ui_tr("-  ... see the importer's report"));
     }
     lv_obj_update_layout(col);
     if (lv_obj_get_scroll_bottom(col) > 0) {   /* longer than the room: say how to see the rest */
@@ -138,4 +190,10 @@ void build_detail(lv_obj_t *s)
         hints(u.hints, u.hint, u.hint_n);
     }
     build_dialog(s);
+}
+
+void update_detail(void)
+{
+    if (g.dialog_open && u.dialog_kind_drawn != g.dialog_kind)
+        sync_detail_dialog(g.dialog_kind);
 }

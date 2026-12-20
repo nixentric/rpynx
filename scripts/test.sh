@@ -22,7 +22,9 @@ scripts/mockups.sh >/dev/null
 # The loader's FTP server on the host, under ASan/UBSan, driven by the importer's FTP code.
 cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplatform/transfer \
     tests/unit/ftpd_host.c platform/transfer/ftpd.c -o "$out/ftpd_host"
-/usr/bin/python3 -m unittest tests/unit/test_ftpd.py
+cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplatform/transfer \
+    tests/unit/mtp_host.c platform/transfer/mtp_core.c -o "$out/mtp_host"
+/usr/bin/python3 -m unittest tests/unit/test_ftpd.py tests/unit/test_mtp.py
 
 # Python-side tests need Docker and the host CPython from `scripts/build.sh python`.
 if command -v docker >/dev/null && [ -x build/python/host/bin/python3.12 ]; then

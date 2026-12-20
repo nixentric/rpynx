@@ -18,7 +18,7 @@ void status(status_kind kind, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(g.status, sizeof g.status, fmt, ap);
+    vsnprintf(g.status, sizeof g.status, rsl_ui_tr(fmt), ap);
     va_end(ap);
     g.status_kind = kind;
     rsl_log("%s", g.status);
@@ -42,6 +42,7 @@ void go(screen_id s)
     g.capture = -1;
     g.status[0] = '\0';
     g.menu_open = g.dialog_open = false;
+    g.dialog_kind = DLG_NONE;
     g.dialog_sel = 0;
 }
 
@@ -49,6 +50,10 @@ void go_library(void)
 {
     go(SCR_LIBRARY);
     g.sel = m.lib_sel < g.game_count ? m.lib_sel : 0;
+    if (!m.shortcut_prompted) {
+        g.dialog_open = true;
+        g.dialog_sel = SC_DECLINE;
+    }
 }
 
 static void menu_action(rsl_action a)
@@ -62,15 +67,16 @@ static void menu_action(rsl_action a)
         m.lib_sel = g.sel;
         switch (g.menu_sel) {
         case MENU_FTP: open_ftp(); break;
-        case MENU_REMAP: open_remap(GLOBAL_CFG, "Global", false, SCR_LIBRARY); break;
-        case MENU_TEST: go(SCR_TEST); g.evcount = 0; break;
-        case MENU_DIAG: go(SCR_DIAG); break;
+        case MENU_MTP: open_mtp(); break;
+        case MENU_REMAP: open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY); break;
+        case MENU_TEST: go(SCR_TEST); break;
         case MENU_LAYOUT:
             go(SCR_LAYOUT);
             g.sel = m.layout_col = g.layout;
             m.accent_col = SET_PRESET;
             break;
         case MENU_HELP: go(SCR_HELP); break;
+        case MENU_DIAG: go(SCR_DIAG); break;
         default: m.quit = true; break;
         }
         break;
@@ -83,6 +89,25 @@ static void menu_action(rsl_action a)
  * their edges. */
 static void library_action(rsl_action a)
 {
+    if (g.dialog_open) {
+        if (a == RSL_ACT_LEFT)
+            g.dialog_sel = SC_DECLINE;
+        else if (a == RSL_ACT_RIGHT)
+            g.dialog_sel = SC_ACCEPT;
+        else if (a == RSL_ACT_BACK) {
+            g.dialog_open = false;
+            m.shortcut_prompted = true;
+            save_settings();
+        } else if (a == RSL_ACT_CONFIRM) {
+            int choice = g.dialog_sel;
+            g.dialog_open = false;
+            m.shortcut_prompted = true;
+            save_settings();
+            if (choice == SC_ACCEPT)
+                create_self_shortcut();
+        }
+        return;
+    }
     int n = g.game_count, step = g.layout == LAYOUT_GRID ? COLS : 0;
     if (g.menu_open) {
         menu_action(a);
@@ -108,6 +133,10 @@ static void library_action(rsl_action a)
         go(SCR_DETAIL);
         break;
     case RSL_ACT_HIDE_UI:
+        if (g.info[g.sel].is_zip) {
+            status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
+            break;
+        }
         m.lib_sel = g.sel;
         game_controls(g.sel, SCR_LIBRARY);
         break;
@@ -154,11 +183,11 @@ static void layout_action(rsl_action a)
         } else if (preset) {
             ui_accent_preset(s - SET_PRESET, &rgb, &name);
             g.accent = rgb;
-            status(ST_OK, "Accent colour: %s.", name);
+            status(ST_OK, rsl_ui_tr("Accent colour: %s."), name);
         } else {
             g.accent = ui_hue_color(g.accent_hue);
             m.accent_dirty = false;
-            status(ST_OK, "Accent colour: custom, hue %d.", g.accent_hue);
+            status(ST_OK, rsl_ui_tr("Accent colour: custom, hue %d."), g.accent_hue);
         }
         save_settings();
         break;
@@ -181,8 +210,25 @@ static void on_action(rsl_action a)
         break;
     case SCR_DETAIL:
         if (g.dialog_open) {
-            if (a == RSL_ACT_CONFIRM || a == RSL_ACT_BACK)
+            if (g.dialog_kind == DLG_DELETE) {
+                if (a == RSL_ACT_LEFT)
+                    g.dialog_sel = DEL_CANCEL;
+                else if (a == RSL_ACT_RIGHT)
+                    g.dialog_sel = DEL_CONFIRM;
+                else if (a == RSL_ACT_BACK) {
+                    g.dialog_open = false;
+                    g.dialog_kind = DLG_NONE;
+                } else if (a == RSL_ACT_CONFIRM) {
+                    int choice = g.dialog_sel;
+                    g.dialog_open = false;
+                    g.dialog_kind = DLG_NONE;
+                    if (choice == DEL_CONFIRM)
+                        delete_game(g.game);
+                }
+            } else if (a == RSL_ACT_CONFIRM || a == RSL_ACT_BACK) {
                 g.dialog_open = false;
+                g.dialog_kind = DLG_NONE;
+            }
         } else if (a == RSL_ACT_LEFT || a == RSL_ACT_RIGHT) {   /* Launch is rightmost, index 0 */
             if (a == RSL_ACT_LEFT && g.sel < DETAIL_COUNT - 1)
                 g.sel++;
@@ -190,14 +236,22 @@ static void on_action(rsl_action a)
                 g.sel--;
         } else if (a == RSL_ACT_UP || a == RSL_ACT_DOWN) {
             ui_scroll(a == RSL_ACT_DOWN ? 1 : -1);
+        } else if (a == RSL_ACT_HIDE_UI) {
+            g.dialog_kind = DLG_DELETE;
+            g.dialog_sel = DEL_CANCEL;
+            g.dialog_open = true;
         } else if (a == RSL_ACT_BACK) {
             go_library();
         } else if (a == RSL_ACT_CONFIRM) {
             if (g.sel == DETAIL_LAUNCH)
                 launch(g.game);
+            else if (g.info[g.game].is_zip)
+                status(ST_INFO, rsl_ui_tr("Unpack this game before configuring controls or cover."));
+            else if (g.sel == DETAIL_SHORTCUT)
+                create_shortcut(g.game);
             else if (g.sel == DETAIL_CONTROLS)
                 game_controls(g.game, SCR_DETAIL);
-            else
+            else if (g.sel == DETAIL_PICTURE)
                 open_picture(g.game);
         }
         break;
@@ -206,12 +260,6 @@ static void on_action(rsl_action a)
         break;
     case SCR_REMAP:
         remap_action(a);
-        break;
-    case SCR_DIAG:
-        if (a == RSL_ACT_BACK)
-            go_library();
-        if (a == RSL_ACT_CONFIRM)
-            chain_load(RUNTIME_NRO, "\"romfs:/selftest.py\"");
         break;
     case SCR_LAYOUT:
         layout_action(a);
@@ -226,6 +274,19 @@ static void on_action(rsl_action a)
                 m.help_seen = true;
                 save_settings();
             }
+            go_library();
+        }
+        break;
+    case SCR_TEST:
+        if (a == RSL_ACT_BACK)
+            go_library();
+        break;
+    case SCR_DIAG:
+        if (a == RSL_ACT_CONFIRM && g.sel == 0) {
+            /* Run Python self-test placeholder: the fork added --launch and the
+             * forwarder; the self-test is best run from the runtime NRO directly. */
+            status(ST_INFO, "Run the runtime NRO from the Homebrew Menu for a self-test.");
+        } else if (a == RSL_ACT_BACK) {
             go_library();
         }
         break;
@@ -244,19 +305,11 @@ static void on_action(rsl_action a)
             go_library();
         }
         break;
-    case SCR_TEST:
+    case SCR_UNPACK:
+        if (a == RSL_ACT_BACK)
+            cancel_unpack();
         break;
     }
-}
-
-static void log_event(const rsl_event *e)
-{
-    static const char *const kind[] = { "down  ", "up    ", "repeat", "EMERGENCY" };
-    if (g.evcount == 8) {
-        memmove(g.evlog[0], g.evlog[1], sizeof g.evlog[0] * 7);
-        g.evcount = 7;
-    }
-    snprintf(g.evlog[g.evcount++], sizeof g.evlog[0], "%s %s", kind[e->type], ui_action_name(e->action));
 }
 
 /* A tap on the touchscreen: the item is focused, then confirmed (a guide
@@ -278,6 +331,16 @@ static void tap(int a, int item)
         go_library();
     else if (a >= 0)
         on_action(a);
+}
+
+static void log_event(const rsl_event *e)
+{
+    static const char *const kind[] = { "down  ", "up    ", "repeat", "EMERGENCY" };
+    if (g.evcount == 8) {
+        memmove(g.evlog[0], g.evlog[1], sizeof g.evlog[0] * 7);
+        g.evcount = 7;
+    }
+    snprintf(g.evlog[g.evcount++], sizeof g.evlog[0], "%s %s", kind[e->type], ui_action_name(e->action));
 }
 
 void frame(float dt)
@@ -316,10 +379,10 @@ void frame(float dt)
             log_event(e);
         if (e->type == RSL_EV_EMERGENCY) {
             rsl_log("emergency combo: default controls restored");
-            open_remap(GLOBAL_CFG, "Global", false, SCR_LIBRARY);
+            open_remap(GLOBAL_CFG, rsl_ui_tr("Global"), false, SCR_LIBRARY);
             g.edit = g.in.cfg;
             g.edit_dirty = true;
-            status(ST_BAD, "Emergency reset: default controls are active. Press + to save them.");
+            status(ST_BAD, rsl_ui_tr("Emergency reset: default controls are active. Press + to save them."));
         } else if (e->type != RSL_EV_ACTION_UP && g.capture < 0) {
             on_action(e->action);
         }
@@ -329,12 +392,5 @@ void frame(float dt)
         tap(tapped, item);
     picture_tick();
     ftp_tick();
-    if (g.screen == SCR_TEST) {
-        if (!rsl_action_active(&g.in, RSL_ACT_BACK))
-            m.back_held = false;
-        else if (!m.back_held)
-            m.back_held = true, m.back_since = g.now;
-        else if (g.now - m.back_since >= 1000)
-            go_library(), m.back_held = false;
-    }
+    unpack_tick();
 }

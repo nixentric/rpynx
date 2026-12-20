@@ -23,7 +23,9 @@ static const hint lib_hints[] = {
 
 static const hint empty_hints[] = { { RSL_ACT_GAME_MENU, -1, "Menu" } };
 
-static const hint detail_hints[] = { { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" } };
+static const hint detail_hints[] = {
+    { RSL_ACT_HIDE_UI, -1, "Delete game" }, { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Back" },
+};
 
 static const hint remap_hints[] = {
     { RSL_ACT_CONFIRM, -1, "Assign" }, { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Adjust" },
@@ -31,17 +33,16 @@ static const hint remap_hints[] = {
     { RSL_ACT_GAME_MENU, -1, "Save" }, { RSL_ACT_BACK, -1, "Back" },
 };
 
-static const hint test_hints[] = { { RSL_ACT_BACK, -1, "Hold 1 s to leave" } };
-
-static const hint diag_hints[] = { { RSL_ACT_CONFIRM, -1, "Run self-test" }, { RSL_ACT_BACK, -1, "Back" } };
-
 static const hint help_hints[] = {
     { RSL_ACT_UP, RSL_ACT_DOWN, "Scroll" }, { RSL_ACT_CONFIRM, -1, "Got it" }, { RSL_ACT_BACK, -1, "Back" },
 };
 
 static const hint picture_hints[] = {
-    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Screenshot" }, { RSL_ACT_ROLLBACK, RSL_ACT_ROLLFORWARD, "Move cover" },
-    { RSL_ACT_CONFIRM, -1, "Use" }, { RSL_ACT_BACK, -1, "Back" },
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Pan" },
+    { RSL_ACT_ROLLBACK, RSL_ACT_ROLLFORWARD, "Zoom" },
+    { RSL_ACT_HIDE_UI, -1, "Reset" },
+    { RSL_ACT_CONFIRM, -1, "Save" },
+    { RSL_ACT_BACK, -1, "Back" },
 };
 
 static const hint layout_hints[] = {
@@ -49,6 +50,8 @@ static const hint layout_hints[] = {
 };
 
 static const hint ftp_hints[] = { { RSL_ACT_BACK, -1, "Done" } };
+
+static const hint unpack_hints[] = { { RSL_ACT_BACK, -1, "Cancel" } };
 
 const char *const action_label[RSL_ACT_COUNT] = {
     "Confirm / advance", "Back / cancel", "Hide dialogue", "History", "Rollback",
@@ -153,13 +156,14 @@ lv_obj_t *screen(const char *title, const hint *h, int n)
 static void build(void)
 {
     static const char *const titles[] = {
-        "Library", "Game details", "Controller settings", "Controller test", "Diagnostics", "How to play",
-        "Layout", NULL, "Add games over Wi-Fi",
+        "Library", "Game details", "Controller settings", "Controller test",
+        "Diagnostics", "How to play", "Layout", NULL, "Add games over Wi-Fi", "Unpacking game",
     };
     static const struct { const hint *h; int n; } footer[] = {
-        { HINTS(lib_hints) }, { HINTS(detail_hints) }, { HINTS(remap_hints) }, { HINTS(test_hints) },
-        { HINTS(diag_hints) }, { HINTS(help_hints) }, { HINTS(layout_hints) }, { HINTS(picture_hints) },
-        { HINTS(ftp_hints) },
+        { HINTS(lib_hints) }, { HINTS(detail_hints) }, { HINTS(remap_hints) },
+        { HINTS(remap_hints) }, { HINTS(empty_hints) },
+        { HINTS(help_hints) }, { HINTS(layout_hints) }, { HINTS(picture_hints) },
+        { HINTS(ftp_hints) }, { HINTS(unpack_hints) },
     };
     bool first = !u.scr;
     lv_obj_t *s;
@@ -169,9 +173,11 @@ static void build(void)
     u.focused = u.menu_focused = u.dialog_focused = u.info_sel = -1;
     if (g.screen == SCR_LIBRARY && !g.game_count)
         s = screen(titles[0], HINTS(empty_hints));
-    else
-        s = screen(g.screen == SCR_LIBRARY && g.layout == LAYOUT_ROW ? NULL : titles[g.screen],
+    else {
+        const char *title = g.screen == SCR_FTP && g.transfer_usb ? rsl_ui_tr("Add games over USB") : titles[g.screen];
+        s = screen(g.screen == SCR_LIBRARY && g.layout == LAYOUT_ROW ? NULL : title,
                    footer[g.screen].h, footer[g.screen].n);
+    }
     switch (g.screen) {
     case SCR_LIBRARY: build_library(s); break;
     case SCR_DETAIL: build_detail(s); break;
@@ -182,13 +188,15 @@ static void build(void)
     case SCR_LAYOUT: build_layout(s); break;
     case SCR_PICTURE: build_picture(s); break;
     case SCR_FTP: build_ftp(s); break;
+    case SCR_UNPACK: build_unpack(s); break;
     }
     for (int i = 0; i < u.count; i++)
         tappable_item(u.items[i], i);
     for (int i = 0; u.menu && i < MENU_COUNT && u.menu_items[i]; i++)
         tappable_item(u.menu_items[i], i);
-    for (int i = 0; i < u.dialog_n; i++)
-        tappable_item(u.dialog_btn[i], i);
+    for (int i = 0; i < (int)(sizeof u.dialog_btn / sizeof u.dialog_btn[0]); i++)
+        if (u.dialog_btn[i])
+            tappable_item(u.dialog_btn[i], i);
     u.scr = s;
     u.screen = g.screen;
     u.layout = g.layout;
@@ -248,6 +256,8 @@ void ui_update(void)
     case SCR_LAYOUT: update_layout(); break;
     case SCR_PICTURE: update_picture(); break;
     case SCR_FTP: update_ftp(); break;
+    case SCR_UNPACK: update_unpack(); break;
+    case SCR_DETAIL: update_detail(); break;
     default: break;
     }
     focus(u.items, u.count, &u.focused, g.sel, !u.fresh);

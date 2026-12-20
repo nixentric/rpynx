@@ -9,6 +9,7 @@
 #include "ftpd.h"
 #include "launcher.h"
 #include "log.h"
+#include "mtp_usb.h"
 #include "ui.h"
 
 #define FTP_PORT 5000      /* the importer's default (importer/rsl/library.py) */
@@ -23,6 +24,7 @@ void open_ftp(void)
     char err[128];
     u32 ip = 0;
     go(SCR_FTP);
+    g.transfer_usb = false;
     memset(&g.ftp, 0, sizeof g.ftp);
     g.ftp_addr[0] = g.ftp_title[0] = '\0';
     Result rc = nifmInitialize(NifmServiceType_User);
@@ -31,16 +33,16 @@ void open_ftp(void)
         nifmExit();
     }
     if (R_FAILED(rc) || !ip) {
-        status(ST_BAD, "Not connected to Wi-Fi: connect in System Settings, then open this page again.");
+        status(ST_BAD, rsl_ui_tr("Not connected to Wi-Fi: connect in System Settings, then open this page again."));
         return;
     }
     if (R_FAILED(rc = socketInitializeDefault())) {
-        status(ST_BAD, "The network cannot be used (0x%x).", (unsigned)rc);
+        status(ST_BAD, rsl_ui_tr("The network cannot be used (0x%x)."), (unsigned)rc);
         return;
     }
     if (!rsl_ftpd_start("sdmc:", ROOT + strlen("sdmc:"), FTP_PORT, err, sizeof err)) {
         socketExit();
-        status(ST_BAD, "The FTP server did not start: %s.", err);
+        status(ST_BAD, rsl_ui_tr("The FTP server did not start: %s."), err);
         return;
     }
     serving = true;
@@ -51,10 +53,39 @@ void open_ftp(void)
     rsl_log("ftp: serving on %s", g.ftp_addr);
 }
 
+void open_mtp(void)
+{
+    char err[128];
+    go(SCR_FTP);
+    g.transfer_usb = true;
+    memset(&g.ftp, 0, sizeof g.ftp);
+    memset(&last, 0, sizeof last);
+    g.ftp_addr[0] = g.ftp_title[0] = '\0';
+    if (!rsl_mtp_start(ROOT, err, sizeof err)) {
+        status(ST_BAD, rsl_ui_tr("Could not start USB MTP: %s"), err);
+        return;
+    }
+    serving = true;
+    rsl_mtp_get(&g.ftp);
+    appletSetAutoSleepDisabled(true);
+    rsl_log("mtp: USB transfer ready");
+}
+
 void ftp_tick(void)
 {
     if (!serving)
         return;
+    if (g.transfer_usb) {
+        rsl_mtp_get(&g.ftp);
+        if (g.ftp.connected && !last.connected)
+            rsl_log("mtp: connected (%s)", g.ftp.client[0] ? g.ftp.client : "USB");
+        if (g.ftp.files > last.files && g.ftp.file[0])
+            rsl_log("mtp: saved %s (%u file(s), %.1f MB)", g.ftp.file, g.ftp.files, (double)g.ftp.bytes / 1e6);
+        if (!g.ftp.running && last.running)
+            status(ST_BAD, rsl_ui_tr("USB MTP stopped: %s"), g.ftp.error);
+        last = g.ftp;
+        return;
+    }
     rsl_ftpd_get(&g.ftp);
     if (g.ftp.connected && !last.connected) {
         since = g.now;
@@ -77,7 +108,7 @@ void ftp_tick(void)
         g.dialog_sel = ARRIVED_LIBRARY;
     }
     if (!g.ftp.running && last.running)
-        status(ST_BAD, "The FTP server stopped: %s. Open this page again.", g.ftp.error);
+        status(ST_BAD, rsl_ui_tr("The FTP server stopped: %s. Open this page again."), g.ftp.error);
     last = g.ftp;
 }
 
@@ -85,9 +116,14 @@ void close_ftp(void)
 {
     if (!serving)
         return;
-    rsl_ftpd_get(&g.ftp);
-    rsl_ftpd_stop();
-    socketExit();
+    if (g.transfer_usb) {
+        rsl_mtp_get(&g.ftp);
+        rsl_mtp_stop();
+    } else {
+        rsl_ftpd_get(&g.ftp);
+        rsl_ftpd_stop();
+        socketExit();
+    }
     appletSetAutoSleepDisabled(false);
     serving = false;
     rsl_log("ftp: stopped: %u file(s), %.1f MB received", g.ftp.files, (double)g.ftp.bytes / 1e6);

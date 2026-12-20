@@ -43,8 +43,8 @@ static struct {
 } stats;
 
 static const char *const screen_name[] = {
-    "library", "details", "controller settings", "controller test", "diagnostics", "how to play",
-    "layout", "picture", "add games over Wi-Fi",
+    "library", "details", "controller settings", "how to play",
+    "layout", "picture", "add games over Wi-Fi", "unpack",
 };
 
 static uint32_t now_ms(void)
@@ -67,11 +67,11 @@ static const char *applet_type_str(void)
     switch (appletGetAppletType()) {
     case AppletType_Application:
     case AppletType_SystemApplication:
-        return "Application (full memory)";
+        return rsl_ui_tr("Application (full memory)");
     case AppletType_LibraryApplet:
-        return "Library applet (limited memory)";
+        return rsl_ui_tr("Library applet (limited memory)");
     default:
-        return "Other applet";
+        return rsl_ui_tr("Other applet");
     }
 }
 
@@ -83,7 +83,7 @@ static bool full_memory(void)
 
 static const char *mode_str(void)
 {
-    return appletGetOperationMode() == AppletOperationMode_Console ? "Docked" : "Handheld";
+    return appletGetOperationMode() == AppletOperationMode_Console ? rsl_ui_tr("Docked") : rsl_ui_tr("Handheld");
 }
 
 static void on_applet(AppletHookType hook, void *param)
@@ -225,6 +225,15 @@ static uint32_t stage_ms(void)
 
 int main(int argc, char **argv)
 {
+    const char *launch_arg = NULL;
+    bool return_to_loader = false;
+    for (int i = 1; i < argc; i++) {
+        if ((strcmp(argv[i], "--launch") == 0 || strcmp(argv[i], "-l") == 0) && i + 1 < argc)
+            launch_arg = argv[++i];
+        else if (strcmp(argv[i], "--return-to-loader") == 0)
+            return_to_loader = true;
+    }
+
     stats.start = armGetSystemTick();
     /* argv[0] is our own path when started from the Homebrew Menu. */
     snprintf(m.self_path, sizeof m.self_path, "%s",
@@ -255,6 +264,7 @@ int main(int argc, char **argv)
     u64 total = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     g.mem_total = total;
+    g.mem_used = total;
     g.full_memory = full_memory();
     g.applet_type = applet_type_str();
     g.mode = mode_str();
@@ -266,7 +276,27 @@ int main(int argc, char **argv)
     uint32_t d_set = stage_ms();
     scan_games();
     uint32_t d_scan = stage_ms();
-    go(m.help_seen ? SCR_LIBRARY : SCR_HELP);
+    if (launch_arg && launch_direct(launch_arg, return_to_loader)) {
+        plExit();
+        psmExit();
+        tsExit();
+        rsl_log_close();
+        return 0;
+    }
+    if (m.help_seen)
+        go_library();
+    else
+        go(SCR_HELP);
+    if (launch_arg) {
+        int idx = find_game_by_arg(launch_arg);
+        if (idx >= 0) {
+            m.lib_sel = g.game = idx;
+            go(SCR_DETAIL);
+            launch(idx);
+        } else {
+            status(ST_BAD, "Game not found: %s", launch_arg);
+        }
+    }
 
     lv_init();
     lv_tick_set_cb(tick_ms);
@@ -295,19 +325,13 @@ int main(int argc, char **argv)
     AppletHookCookie hook;
     appletHook(&hook, on_applet, NULL);
 
-    uint32_t last = now_ms(), mem_at = 0;
+    uint32_t last = now_ms();
     stats.last_summary = m.last_input = last;
     while (!m.quit && appletMainLoop()) {
         g.now = now_ms();
         float dt = (float)(g.now - last) / 1000.0f;
         last = g.now;
         frame(dt > 0.1f ? 0.1f : dt);
-        if (g.now - mem_at >= 1000) {   /* diagnostics shows it; once a second is enough */
-            u64 used = 0;
-            svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
-            g.mem_used = used;
-            mem_at = g.now;
-        }
         ui_update();
         uint32_t d_build = stats.frames_total ? 0 : stage_ms();   /* the first screen's objects */
 
@@ -320,7 +344,7 @@ int main(int argc, char **argv)
                 rsl_log("ui start: first frame %llu ms after main(), %s, heap %u KiB in use"
                         " (build %u ms, draw %u ms)",
                         (unsigned long long)(armTicksToNs(armGetSystemTick() - stats.start) / 1000000ULL),
-                        g.applet_type, heap_kib(false), (unsigned)d_build, (unsigned)stage_ms());
+                        applet_type_str(), heap_kib(false), (unsigned)d_build, (unsigned)stage_ms());
             frame_drawn(armTicksToNs(armGetSystemTick() - t0) / 1000ULL);
         }
         if (g.now - stats.last_summary >= SUMMARY_MS)
@@ -332,6 +356,7 @@ int main(int argc, char **argv)
     }
 
     close_ftp();   /* closed from HOME on its page */
+    close_unpack();
     int decoded, failed;
     ui_cover_counts(&decoded, &failed);
     rsl_log("ui exit: %u frames drawn, heap %u KiB in use, %u KiB peak, covers %d decoded, %d failed",

@@ -1,4 +1,5 @@
 """The library on an SD card or on the Switch over FTP: list, delete, compare with a folder."""
+from .i18n import tr
 import contextlib
 import ftplib
 import io
@@ -9,9 +10,10 @@ import re
 import tempfile
 import urllib.parse
 
-from .analysis import game_files, script_hashes, title_and_id
+from .analysis import game_files, root_files, script_hashes, title_and_id
 from .archives import unpack
 from .common import examples, is_junk, Refused
+from .mtp import Mtp, is_mtp
 from .recompile import recompiled
 from .tools import rmtree
 
@@ -31,6 +33,8 @@ def games_dir(out):
     "E:" alone is drive E's current folder."""
     if is_ftp(out):
         return "%s/%s/games" % (out.rstrip("/"), LIBRARY)
+    if is_mtp(out):
+        return "rpynx (USB MTP)/games"
     if re.fullmatch(r"[A-Za-z]:", out):
         out += os.sep
     return os.path.join(out, *LIBRARY.split("/"), "games")
@@ -67,7 +71,7 @@ class Local:
     def rmtree(self, p):
         rmtree(self.path(p))
         if os.path.lexists(self.path(p)):
-            raise OSError("could not delete all of %s" % self.path(p))
+            raise OSError(tr("could not delete all of %s") % self.path(p))
 
     def close(self):
         pass
@@ -85,16 +89,16 @@ class Ftp:
         except ValueError:
             host = None
         if not host:
-            raise Refused("Switch address %r: use HOST:PORT, for example 192.168.1.20:%d" % (out, FTP_PORT))
+            raise Refused(tr("Switch address %r: use HOST:PORT, for example 192.168.1.20:%d") % (out, FTP_PORT))
         self.ftp, self.made = ftplib.FTP(), set()
         try:
             self.ftp.connect(host, port, FTP_TIMEOUT)
             self.ftp.login()
         except ftplib.all_errors as e:
             self.ftp.close()
-            raise Refused("cannot reach the Switch at %s:%d (%s). In the loader, press + and open Add games "
+            raise Refused(tr("cannot reach the Switch at %s:%d (%s). In the loader, press + and open Add games "
                           "over Wi-Fi (or turn on sphaira's FTP server), and "
-                          "check the address it shows; it can change." % (host, port, e))
+                          "check the address it shows; it can change.") % (host, port, e))
 
     def path(self, p):
         return "/%s/%s" % (LIBRARY, p)
@@ -171,7 +175,9 @@ class Ftp:
 
 
 def open_library(out):
-    """The export root out as Local or Ftp."""
+    """Open the export root on disk, over FTP, or over USB MTP."""
+    if is_mtp(out):
+        return Mtp(out)
     return Ftp(out) if is_ftp(out) else Local(out)
 
 
@@ -202,7 +208,7 @@ def in_game_folder(name):
 def library_game(lib, game_id):
     """The manifest.json of games/<id>/ in an open library, None if it has none."""
     if game_id.startswith(".") or game_id not in lib.entries("games"):
-        raise Refused("%s is not in the library" % game_id)
+        raise Refused(tr("%s is not in the library") % game_id)
     try:
         manifest = json.loads(lib.read("games/%s/manifest.json" % game_id) or b"null")
     except ValueError:
@@ -228,7 +234,7 @@ def delete_game(out, game_id, saves=False):
     as well (savelocation.py, MultiLocation.save). saves=True also removes saves/<id>/."""
     with contextlib.closing(open_library(out)) as lib:
         if game_id.startswith(".") or game_id not in lib.entries("games"):
-            raise Refused("%s/%s is not there" % (games_dir(out), game_id))
+            raise Refused(tr("%s/%s is not there") % (games_dir(out), game_id))
         lib.rmtree("games/" + game_id)
         if saves and game_id in lib.entries("saves"):
             lib.rmtree("saves/" + game_id)
@@ -250,20 +256,22 @@ def differences(manifest, gamedir, files):
     if manifest.get("recompile"):
         files = recompiled(files)
     decompiled = manifest.get("decompiled") or []   # rebuilt .rpy: counted, but their sizes are unrpyc's
-    count, total = len(files) + len(decompiled), sum(s for _, s in files)
+    recorded_source = manifest.get("source_files")
+    recorded = recorded_source or manifest["files"]
+    count, total = len(files) + (0 if recorded_source else len(decompiled)), sum(s for _, s in files)
     why = []
-    if count != manifest["files"]["count"]:
-        why.append("%d files in the folder, %d in the library" % (count, manifest["files"]["count"]))
-    delta = total - manifest["files"]["total_bytes"]
-    if not decompiled and delta:
+    if count != recorded["count"]:
+        why.append("%d files in the folder, %d in the library" % (count, recorded["count"]))
+    delta = total - recorded["total_bytes"]
+    if delta and (recorded_source or not decompiled):
         n = abs(delta)
-        why.append("%s %s in the folder" % ("%.1f MB" % (n / 1e6) if n >= 1e6 else "{:,} byte{}".format(n, "s" * (n != 1)),
-                                            "more" if delta > 0 else "less"))
+        size = "%.1f MB" % (n / 1e6) if n >= 1e6 else "{:,} byte{}".format(n, "s" * (n != 1))
+        why.append("%s %s in the folder" % (size, "more" if delta > 0 else "less"))
     if not why:   # same files and sizes: compare the scripts themselves
         hashes, old = script_hashes(gamedir, files), manifest["sha256"]
         changed = sorted(r for r in set(hashes) | set(old) if hashes.get(r) != old.get(r))
         if changed:
-            why.append("%d scripts or archives differ: %s" % (len(changed), examples(changed)))
+            why.append(tr("%d scripts or archives differ: %s") % (len(changed), examples(changed)))
     return why
 
 
@@ -290,6 +298,8 @@ def compare(collection, out, progress=None):
             # size and sha256 in the manifest would let an unchanged archive skip it.
             root, kind = unpack(source, tmp, [])
             basedir, gamedir, files, _ = game_files(root)
+            # What analyze() counts too: files beside game/ go into the export as "../" names.
+            files = files + [("../" + rel, size) for rel, size in root_files(basedir, gamedir, files)]
             row["title"], gid = title_and_id(root, kind, source, basedir, gamedir)
             row["id"] = match = by_source.get(name) or (gid if gid in exported else None)
             if match is None:
@@ -298,14 +308,14 @@ def compare(collection, out, progress=None):
             matched.add(match)
             m = exported[match]
             if m is None:
-                row["state"], row["why"] = "unknown", ["no manifest.json in the library (copied by hand)"]
+                row["state"], row["why"] = "unknown", [tr("no manifest.json in the library (copied by hand)")]
                 continue
             if source_name(m) not in (None, name):
-                row["why"].append("the library copy came from %s" % source_name(m))
+                row["why"].append(tr("the library copy came from %s") % source_name(m))
             try:
                 diff = differences(m, gamedir, files)
             except (KeyError, TypeError, AttributeError):
-                row["state"], row["why"] = "unknown", ["the library's manifest.json is from an older or edited importer"]
+                row["state"], row["why"] = "unknown", [tr("the library's manifest.json is from an older or edited importer")]
                 continue
             row["state"] = "different" if diff else "same"
             row["why"] = diff + row["why"]

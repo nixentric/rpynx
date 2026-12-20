@@ -4,13 +4,18 @@
 
 static const hint menu_hints[] = { { RSL_ACT_CONFIRM, -1, "Select" }, { RSL_ACT_BACK, -1, "Close" } };
 
+static const hint shortcut_hints[] = {
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "Select" }, { RSL_ACT_CONFIRM, -1, "OK" }, { RSL_ACT_BACK, -1, "Decline" },
+};
+
 static const char *const menu_text[MENU_COUNT][2] = {
     { "Add games over Wi-Fi", "Receive games from the importer" },
+    { "Add games over USB", "Receive games from the desktop importer over MTP" },
     { "Controller settings", "Buttons, sticks, repeat speed" },
-    { "Controller test", "See buttons, sticks and actions live" },
+    { "Controller test", "Buttons and mapping: live" },
     { "Layout", NULL },   /* subtitle: the current settings */
     { "How to play", "Buttons, full memory, adding games" },
-    { "Diagnostics", "Memory, files, log, Python self-test" },
+    { "Diagnostics", "Memory, SD, runtime and log" },
     { "Exit to the Homebrew Menu", "Close the loader" },
 };
 
@@ -25,7 +30,7 @@ static const char *accent_name(void)
     for (int i = 0; i < ACCENT_PRESETS; i++)
         if (presets[i].rgb == g.accent)
             return presets[i].name;
-    return "Custom";
+    return rsl_ui_tr("Custom");
 }
 
 /* A panel that slides in from the right over s: a title, n entries of a name
@@ -81,8 +86,8 @@ void side_menu(lv_obj_t *s, const char *title, const char *const (*text)[2], int
 static void build_menu(lv_obj_t *s)
 {
     char sub[80];
-    snprintf(sub, sizeof sub, "%s, %s", layout_name[g.layout], accent_name());
-    side_menu(s, "Menu", menu_text, MENU_COUNT, MENU_LAYOUT, sub);
+    snprintf(sub, sizeof sub, "%s, %s", rsl_ui_tr(layout_name[g.layout]), rsl_ui_tr(accent_name()));
+    side_menu(s, rsl_ui_tr("Menu"), menu_text, MENU_COUNT, MENU_LAYOUT, sub);
 }
 
 static void build_grid(lv_obj_t *s, int y)
@@ -110,12 +115,14 @@ static void build_grid(lv_obj_t *s, int y)
 /* The manifest status as a coloured pill. */
 void status_pill(lv_obj_t *parent, const struct game_info *gi)
 {
-    if (!gi->state[0])
-        pill(parent, DIM, "No manifest: copied by hand");
+    if (gi->is_zip)
+        pill(parent, AMBER, rsl_ui_tr("ZIP (Unpack)"));
+    else if (!gi->state[0])
+        pill(parent, DIM, rsl_ui_tr("No manifest: copied by hand"));
     else if (!strcmp(gi->state, "experimental"))
-        pill(parent, AMBER, "Experimental");
+        pill(parent, AMBER, rsl_ui_tr("Experimental"));
     else if (!strcmp(gi->state, "verified"))
-        pill(parent, GREEN, "Verified");
+        pill(parent, GREEN, rsl_ui_tr("Verified"));
     else
         pill(parent, RED, !strcmp(gi->state, "unsupported") ? "Unsupported" : gi->state);
 }
@@ -134,21 +141,29 @@ void row_info(void)
     lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_t *meta = flex(u.info, LV_FLEX_FLOW_ROW, 10);
     status_pill(meta, gi);
-    snprintf(buf, sizeof buf, "Ren'Py %s", gi->renpy[0] ? gi->renpy : "unknown");
-    pill(meta, DIM, buf);
+    if (gi->is_zip) {
+        snprintf(buf, sizeof buf, "%.1f MB", (double)gi->zip_size / 1e6);
+        pill(meta, DIM, buf);
+    } else {
+        snprintf(buf, sizeof buf, "Ren'Py %s", gi->renpy[0] ? gi->renpy : rsl_ui_tr("unknown"));
+        pill(meta, DIM, buf);
+    }
     if (gi->runtime[0]) {
-        snprintf(buf, sizeof buf, "%s %s", gi->runtime, gi->runtime_ok ? "installed" : "missing");
+        snprintf(buf, sizeof buf, "%s %s", gi->runtime, gi->runtime_ok ? rsl_ui_tr("installed") : rsl_ui_tr("missing"));
         pill(meta, gi->runtime_ok ? GREEN : RED, buf);
     }
     const char *note = NULL;
     uint32_t color = AMBER;
-    if (!g.game_ok[i] || gi->problem[0]) {
-        snprintf(buf, sizeof buf, "Can't start: %s", g.game_ok[i] ? gi->problem : "no game/ folder inside");
+    if (gi->is_zip) {
+        note = rsl_ui_tr("Unpacks on first launch, packs non-ASCII paths, and detects Ren'Py version (removes .zip when done).");
+        color = DIM;
+    } else if (!g.game_ok[i] || gi->problem[0]) {
+        snprintf(buf, sizeof buf, rsl_ui_tr("Can't start: %s"), g.game_ok[i] ? gi->problem : rsl_ui_tr("no game/ folder inside"));
         note = buf;
         color = RED;
     } else if (gi->issues) {
-        snprintf(buf, sizeof buf, gi->issues == 1 ? "1 performance issue: see details" :
-                 "%d performance issues: see details", gi->issues);
+        snprintf(buf, sizeof buf, gi->issues == 1 ? rsl_ui_tr("1 performance issue: see details") :
+                 rsl_ui_tr("%d performance issues: see details"), gi->issues);
         note = buf;
     } else if (gi->recompile) {
         note = "Ren'Py 7 game, recompiled for Ren'Py 8. Experimental.";
@@ -180,28 +195,44 @@ static void build_row(lv_obj_t *s, int y, lv_style_t *grow)
     lv_obj_set_width(u.info, W - 2 * MARGIN);
 }
 
+static void build_shortcut_dialog(lv_obj_t *s)
+{
+    lv_obj_t *c = dialog_card(s);
+    u.dialog_title = label(c, f_l, AMBER, rsl_ui_tr("Create Loader HOME Shortcut"));
+    u.dialog_body = para(c, f_m, TEXT,
+        rsl_ui_tr("Create a HOME Menu shortcut for this loader (rpynx)?\n\nLaunching from "
+                  "HOME gives full memory without holding R over another title.\n\nWarning: Installing "
+                  "custom HOME forwarders may carry a ban risk on certain systems or online stock firmware. Use only offline or on emuMMC."));
+    lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
+    make_room(row);
+    u.dialog_btn[SC_DECLINE] = button(row, rsl_ui_tr("Decline"), 220);
+    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("Create"), 220);
+    u.dialog_n = SC_COUNT;
+    hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(shortcut_hints));
+}
+
 void build_library(lv_obj_t *s)
 {
     char buf[32];
-    snprintf(buf, sizeof buf, g.game_count == 1 ? "%d game" : "%d games", g.game_count);
+    snprintf(buf, sizeof buf, rsl_ui_tr("%d games"), g.game_count);
     if (g.layout != LAYOUT_ROW || !g.game_count)
         label(u.head, f_m, DIM, buf);
     pill(u.chips, DIM, g.mode);
     if (!g.full_memory)
-        pill(u.chips, AMBER, "Applet mode: limited memory");
+        pill(u.chips, AMBER, rsl_ui_tr("Applet mode: limited memory"));
 
     int y = HEADER_H;
     if (!g.sd_ok)
-        y = banner(s, y, RED, "The SD card folder is not writable: settings and logs will not be saved.");
+        y = banner(s, y, RED, rsl_ui_tr("The SD card folder is not writable: settings and logs will not be saved."));
     if (g.global_load == RSL_LOAD_BACKUP)
-        y = banner(s, y, AMBER, "The controller settings file was damaged; its backup copy was loaded.");
+        y = banner(s, y, AMBER, rsl_ui_tr("The controller settings file was damaged; its backup copy was loaded."));
 
     if (!g.game_count) {
         lv_obj_t *col = flex(s, LV_FLEX_FLOW_COLUMN, 12);
         lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        label(col, f_l, TEXT, "No games yet");
-        lv_obj_t *t = label(col, f_m, DIM, "Send a game from the importer: press + and choose Add games over Wi-Fi.\n"
-                                           "Or copy its exported folder to " GAMES_DIR "/");
+        label(col, f_l, TEXT, rsl_ui_tr("No games yet"));
+        lv_obj_t *t = label(col, f_m, DIM, rsl_ui_tr("Send a game from the importer: press + and choose Add games over "
+                                           "Wi-Fi.\nOr copy its folder or .zip archive to " GAMES_DIR "/"));
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_line_space(t, 8, 0);
         lv_obj_align(col, LV_ALIGN_CENTER, 0, 0);
@@ -214,4 +245,5 @@ void build_library(lv_obj_t *s)
         build_grid(s, y);
     }
     build_menu(s);
+    build_shortcut_dialog(s);
 }
